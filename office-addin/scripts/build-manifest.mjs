@@ -108,16 +108,6 @@ const manifestOut = rewriteXml(manifestSrc, (value, { element, attributes }) => 
 })
 if (appDomains !== 1) fail(`AppDomain 未收口为 origin：期望一处 ${addinOrigin}`)
 
-// 品牌：每个 Override 用它自己语言的产品名，其余位置用清单的 DefaultLocale（zh-CN）
-const names = (locale) => escaped(tokenValues(loaded, locale), escapeXml)
-manifestOut = manifestOut
-  .replaceAll('{{addinId}}', loaded.brand.ids.office.addinId)
-  .replaceAll('{{webOrigin}}', webUrl || DEFAULT_WEB)
-  .replace(/<(?:bt:)?Override Locale="([^"]+)"[^>]*>/g, (tag, locale) => resolveTokens(tag, names(locale)))
-manifestOut = resolveTokens(manifestOut, names('zh-CN'))
-const left = manifestOut.match(/\{\{\w+\}\}/)
-if (left) fail(`manifest.xml 里的 ${left[0]} 没有对应的品牌值`)
-
 fs.writeFileSync(path.join(outDir, 'manifest.xml'), manifestOut)
 console.log(`[build-manifest] manifest.xml -> ${path.relative(rootDir, outDir)}/manifest.xml（品牌: ${loaded.id}，URL: ${baseUrl}，官网: ${webUrl || DEFAULT_WEB}）`)
 
