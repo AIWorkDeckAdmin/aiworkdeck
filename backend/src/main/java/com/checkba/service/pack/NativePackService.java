@@ -1973,29 +1973,14 @@ public class NativePackService {
      * 这里按「当前站」现排：与当前站同域的源排前面，其余保留作兜底（与启动期注入的顺序语义一致）。
      */
     List<String> packBaseUrls() {
-        List<String> configured = props.getBaseUrls();
-        // 启动时按某个站点的清单注入：切站后换成当前站点自己的清单与顺序
-        if (siteProfileService != null && configured != null && !configured.isEmpty()) {
-            for (com.checkba.service.site.SiteProfile site : siteProfileService.availableSites()) {
-                List<String> sources = siteProfileService.packSources(site.id());
-                if (sources != null && configured.equals(sources)) return siteProfileService.packSources(siteProfileService.currentSite());
-            }
-        }
-        String siteDomain = siteProfileService == null ? null : registrableDomain(siteProfileService.baseUrl());
-        if (siteDomain == null || configured == null) return configured;
-        List<String> own = new ArrayList<>();
-        List<String> rest = new ArrayList<>();
-        for (String base : configured) {
-            (siteDomain.equals(registrableDomain(base)) ? own : rest).add(base);
-        }
-        own.addAll(rest);
-        return own;
+        return siteProfileService == null ? props.getBaseUrls() : siteProfileService.packSources(props.getBaseUrls());
     }
 
     /** D37：封禁表若是某个站点的默认地址，跟当前站走；自定义地址原样用。 */
     String packsRevokedUrl() {
-        String configured = props.getRevokedUrl();
-        if (siteProfileService == null || configured == null) return configured;
+        if (siteProfileService == null) return props.getRevokedUrl();
+        String configured = siteProfileService.address("ai.packs.revoked-url", props.getRevokedUrl());
+        if (configured == null || configured.isBlank()) return configured;
         for (com.checkba.service.site.SiteProfile site : siteProfileService.availableSites()) {
             String registry = site.registryBaseUrl();
             if (registry != null && !registry.isBlank() && configured.equals(trimSlash(registry) + "/packs/revoked")) {
@@ -2004,18 +1989,6 @@ public class NativePackService {
             }
         }
         return configured;
-    }
-
-    /** 取主机的最后两段（www.example.ai → example.ai），只用于把源按站点归类。 */
-    private static String registrableDomain(String url) {
-        try {
-            String host = url == null ? null : URI.create(url.trim()).getHost();
-            if (host == null) return null;
-            String[] labels = host.toLowerCase(java.util.Locale.ROOT).split("\\.");
-            return labels.length < 2 ? host : labels[labels.length - 2] + "." + labels[labels.length - 1];
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     /** 小体量 GET（manifest / sig / 封禁表）；非 200 抛 IOException */
