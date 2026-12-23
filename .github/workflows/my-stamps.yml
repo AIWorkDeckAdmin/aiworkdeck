@@ -1,0 +1,16 @@
+name: Build the plugin panels again
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  panels:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd frontend && npm ci --no-audit --no-fund && npm run build:plugins
+      - run: git add -A && git diff --cached --stat | tail -40 && git diff --cached --binary > /tmp/stamps.patch
+      - uses: actions/upload-artifact@v4
+        with: { name: stamps, path: /tmp/stamps.patch }

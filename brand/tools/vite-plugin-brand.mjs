@@ -4,7 +4,7 @@
 //
 //   - `virtual:brand` (also `#brand`, which plain Node can resolve through package.json "imports"): resolveBrand(),
 //     one named export per field, so a bundle keeps only the fields it reads, plus `mark`, the logo
-//     mark as a data: URL, and `lightColours`, the light roles of palette.json;
+//     mark as a data: URL, and `colours`, the roles of palette.json;
 //   - the AWD-TOKENS blocks of App.vue, uni.scss, editor.html and the add-in's styles.css, plus @font-face rules;
 //   - brand tokens ([[brand]], ...) in HTML pages, in uni-app's pages.json and manifest.json, and in every
 //     src/locales/<locale>/<file>.js, so nothing is left to replace when the program runs;
@@ -23,9 +23,17 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { renderText } from '../../scripts/generate-tokens.mjs'
 import { readPng, resizePng, writePng } from './icons.mjs'
-import { DEFAULT_BRAND_DIR, KIT_DIR, LOCALES, assetPath, listTokens, loadBrand, resolveBrand, resolveDeep, resolveTokens, tokenValues } from './lib/brand.mjs'
+import { DEFAULT_BRAND_DIR, KIT_DIR, LOCALES, assetPath, leaves, listTokens, loadBrand, resolveBrand, resolveDeep, resolveTokens, tokenValues } from './lib/brand.mjs'
 
 const MODULE_IDS = ['virtual:brand', '#brand']
+/** Our hue written as numbers in frontend/src. The default brand keeps these to the digit; another brand gets its roles. */
+const mix = (role) => (_, alpha) => `color-mix(in srgb, var(--awd-${role}) ${+(alpha * 100).toFixed(2)}%, transparent)`
+const OUR_HUES = [
+  [/rgba\(46, ?90, ?80, ?([\d.]+)\)/g, mix('accent')],
+  [/rgba\(137, ?168, ?160, ?([\d.]+)\)/g, mix('mint')],
+  [/rgba\(230, ?249, ?240, ?([\d.]+)\)/g, mix('accent-soft')],
+  [/#2D7A52\b/gi, 'var(--awd-accent-hover)'],
+]
 const MODULE = '\0awd-brand'
 const FIELDS = Object.keys(JSON.parse(fs.readFileSync(path.join(KIT_DIR, 'schema/brand-schema.json'), 'utf8')).properties).filter((k) => /^\w+$/.test(k))
 const PICTURE = '\0awd-brand-picture:'
@@ -93,8 +101,21 @@ const offers = (loaded, file) => {
   return ['zh-CN', 'en-US', ...loaded.brand.features.locales].includes(locale)
 }
 
+/**
+ * Names and sign-in texts go into messages of vue-i18n, where | separates singular and plural and { }, @: and @. start
+ * something else. Such a value would be cut or replaced on screen, so the build stops and names it.
+ */
+function checkMessageValues(loaded) {
+  const values = [...loaded.brand.features.locales.flatMap((l) => Object.entries(tokenValues(loaded, l)).map(([k, v]) => [`[[${k}]] in ${l}`, v])),
+    ...leaves(loaded.copy.copy).map(([k, v]) => [`copy.json ${k}`, v]).filter(([k]) => !/\._/.test(k) && !/\bkey$/.test(k))]
+  const bad = values.find(([, v]) => typeof v === 'string' && /[|{}]|@[:.]/.test(v))
+  if (bad) throw new Error(`brand "${loaded.id}": ${bad[0]} is "${bad[1]}". The characters | { } and @: @. have a meaning in texts of the app; write the name without them, in ${loaded.dir}`)
+}
+
 export default function brandPlugin({ assets = {}, env = process.env } = {}) {
   const loaded = loadBrand({ env })
+  // Without a dark mode the dark colours of the palette are never used, not even in the first frame.
+  if (loaded.brand.features.darkMode === false) loaded.palette = { ...loaded.palette, roles: { light: loaded.palette.roles.light } }
   const files = new Map() // path in the output -> file in the brand folder
   const pictures = new Map() // path the source asks for -> path in the output (the extension follows the brand's file)
   for (const [publicPath, key] of Object.entries(assets)) {
@@ -109,6 +130,7 @@ export default function brandPlugin({ assets = {}, env = process.env } = {}) {
     files.set(out, path.join(loaded.dir, font.src))
     return { ...font, out }
   })
+  checkMessageValues(loaded)
   let base = '/'
 
   const fontFaces = () => fonts.map((f) => `@font-face { font-family: '${f.family}'; src: url('${base}${f.out}'); font-weight: ${f.weight}; font-style: ${f.style || 'normal'}; font-display: swap;${f.unicodeRange ? ` unicode-range: ${f.unicodeRange};` : ''} }`).join('\n')
@@ -146,7 +168,7 @@ export default function brandPlugin({ assets = {}, env = process.env } = {}) {
       if (LOCALE_FILE.test(id)) return `export default ${JSON.stringify(offers(loaded, id) ? await brandMessages(id, loaded) : {})}`
       if (id === MODULE) {
         // An optional field the brand leaves out is exported as undefined, so a named import never breaks the build.
-        const values = { ...Object.fromEntries(FIELDS.map((k) => [k, undefined])), ...resolveBrand(loaded), mark: markDataUrl(loaded), lightColours: loaded.palette.roles.light }
+        const values = { ...Object.fromEntries(FIELDS.map((k) => [k, undefined])), ...resolveBrand(loaded), mark: markDataUrl(loaded), colours: loaded.palette.roles }
         return Object.entries(values).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)}`).join('\n')
       }
       return id.startsWith(PICTURE) ? `export default ${JSON.stringify(base + pictures.get(id.slice(PICTURE.length)))}` : undefined
@@ -154,8 +176,10 @@ export default function brandPlugin({ assets = {}, env = process.env } = {}) {
     transform(code, id) {
       if (/(pages|manifest)-json-js$/.test(id)) return { code: pageBackground(named(code, inJson)), map: null }
       if (REGISTRY_FILE.test(id) && loaded.brand.features.locales.length < LOCALES.length) return { code: offeredOnly(code, loaded.brand.features.locales), map: null }
-      if (loaded.isDefault || !code.includes('AWD-TOKENS:BEGIN')) return undefined
-      return { code: renderText(code, loaded), map: null }
+      if (loaded.isDefault) return undefined
+      let out = code.includes('AWD-TOKENS:BEGIN') ? renderText(code, loaded) : code
+      if (/\/frontend\/(src|plugin-app)\//.test(id)) for (const [hue, value] of OUR_HUES) out = out.replace(hue, value)
+      return out === code ? undefined : { code: out, map: null }
     },
     transformIndexHtml: { order: 'pre', handler: html },
     configureServer(server) {

@@ -67,6 +67,29 @@ test('a brand with light colours only and no shadows builds', () => {
   assert.equal(main.transformIndexHtml.handler(read('frontend/index.html')).split(bg).length, 5)
 })
 
+/** A copy of a test brand with changes in its JSON files; run(dir) may be async. */
+async function changed(base, edits, run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brand-changed-'))
+  try {
+    fs.cpSync(path.join(KIT_DIR, base), dir, { recursive: true })
+    for (const [name, edit] of Object.entries(edits)) {
+      const file = path.join(dir, `${name}.json`)
+      const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+      edit(json)
+      fs.writeFileSync(file, JSON.stringify(json))
+    }
+    return await run(dir)
+  } finally { fs.rmSync(dir, { recursive: true }) }
+}
+
+test('darkMode false is light from the first frame, also when the palette still has dark colours', () => changed('fixtures/acme', { brand: (b) => { b.features.darkMode = false } }, (dir) => {
+  const { main } = plugin({ AWD_BRAND_DIR: dir })
+  const { light, dark } = loadBrand({ dir }).palette.roles
+  const page = main.transformIndexHtml.handler(read('frontend/index.html'))
+  assert.ok(page.includes(light.bg) && !page.includes(dark.bg))
+  assert.ok(!main.transform(read('frontend/src/App.vue'), 'App.vue').code.includes(dark.accent))
+}))
+
 test('virtual:brand and pictures come from the brand folder', async () => {
   const { main } = plugin({ AWD_BRAND_DIR: ACME }, LOGOS)
   assert.equal(main.resolveId('virtual:brand'), main.resolveId('#brand'))
@@ -150,4 +173,55 @@ test('a text whose token is empty for the brand stops the build', async () => {
   const acme = loadBrand({ dir: ACME })
   acme.brand.contact.supportEmail = ''
   await assert.rejects(brandMessages(path.join(REPO, 'frontend/src/locales/en-US/workbench.js'), acme), /uses \[\[support\.main\]\], which brand "acme" does not have or leaves empty/)
+})
+
+test('a brand with one language works on a computer in another one, with old saved choices too (review 9)', async () => {
+  for (const [offered, first] of [[['zh-CN'], 'zh-CN'], [['zh-CN', 'en-US'], 'en-US'], [['ja-JP'], 'ja-JP']]) {
+    await changed('fixtures/onesite', { brand: (b) => { b.features.locales = offered } }, async (dir) => {
+      const { main } = plugin({ AWD_BRAND_DIR: dir })
+      const rel = 'frontend/src/locales/registry.js'
+      const registry = await import(`data:text/javascript,${encodeURIComponent(main.transform(read(rel), rel).code)}`)
+      for (const code of ['en-GB', 'zh-HK', 'zh-TW', 'zh', 'in-ID', 'tr-TR', 'ja', 'xx', '', undefined]) {
+        const entry = registry.getLocaleEntry(code)
+        assert.ok(entry?.nativeName && entry.lowaUiLang, `${offered}: ${code}`)
+        assert.ok(offered.includes(registry.matchSystemLocale(code)), `${offered}: ${code} -> ${registry.matchSystemLocale(code)}`)
+        const normal = registry.normalizeLocaleCode(code)
+        assert.ok(normal === '' || offered.includes(normal), `${offered}: ${code} -> ${normal}`)
+      }
+      for (const country of ['TW', 'ID', 'US', 'CN']) assert.ok(['', ...offered].includes(registry.matchCountryToLocale(country)), country)
+      assert.equal(registry.matchSystemLocale('sv'), first)
+      if (offered.includes('zh-CN')) assert.equal(registry.normalizeLocaleCode('zh-HK'), 'zh-CN')
+    })
+  }
+})
+
+test('a name that the message format would read as a plural or a placeholder stops the build (review 13)', async () => {
+  for (const [name, edit, where] of [
+    ['brand', (b) => { b.name.locales = { 'zh-CN': { full: '南山 | 北海' } } }, /南山 \| 北海/],
+    ['brand', (b) => { b.name.locales = { 'zh-CN': { full: 'A {n}' } } }, /A \{n\}/],
+    ['copy', (c) => { c.copy.tagline.zh = '左 | 右'; c.copy.tagline.accent.zh = '右' }, /左 \| 右/],
+  ]) await changed('fixtures/onesite', { [name]: edit }, (dir) => assert.throws(() => plugin({ AWD_BRAND_DIR: dir }), where))
+})
+
+test('colours that carry our hue as numbers: the default keeps them to the digit, another brand gets its roles (review 3)', () => {
+  const lines = {
+    'frontend/src/components/LibreOfficeEditor.vue': 'background: rgba(230, 249, 240, 0.25); border: 2px dashed',
+    'frontend/src/pages/project-overview/project-overview.vue': 'var(--awd-accent) 0%, #2D7A52 100%',
+    'frontend/src/components/version/VersionTimeline.vue': '$rail-main-line: rgba(46, 90, 80, .28);\n$rail-draft-line: rgba(137, 168, 160, .45);',
+    'frontend/src/utils/appTheme.js': "'--awd-review-comment-bg': 'rgba(137, 168, 160, 0.18)'",
+    'frontend/src/components/media/MediaControls.vue': '--mp-active-bg: rgba(137, 168, 160, 0.24);',
+    'frontend/src/pages/project-overview/project-overview.scss': '0 1px 3px rgba(46, 90, 80, 0.2)',
+  }
+  const own = plugin({}).main
+  const acme = plugin({ AWD_BRAND_DIR: ACME }).main
+  for (const [rel, line] of Object.entries(lines)) {
+    const text = read(rel)
+    const id = path.join(REPO, rel)
+    assert.ok(text.includes(line), `${rel}: ${line}`)
+    assert.equal(own.transform(text, id), undefined, rel)
+    assert.doesNotMatch(acme.transform(text, id).code, /46, ?90, ?80|137, ?168, ?160|230, ?249, ?240|#2D7A52/i, rel)
+  }
+  const timeline = acme.transform(read('frontend/src/components/version/VersionTimeline.vue'), path.join(REPO, 'frontend/src/components/version/VersionTimeline.vue')).code
+  assert.ok(timeline.includes('$rail-main-line: color-mix(in srgb, var(--awd-accent) 28%, transparent);'))
+  assert.equal(own.transform('a { color: rgba(46, 90, 80, .1) }', '/x/node_modules/y.css'), undefined)
 })

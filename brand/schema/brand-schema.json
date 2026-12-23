@@ -337,6 +337,7 @@
       "required": ["enabled", "displayName", "web", "hosts", "contactEmail", "legal"],
       "properties": {
         "enabled": { "type": "boolean" },
+        "caseLibraryOpen": { "type": "boolean", "default": true, "description": "Default true: a case library named in hosts.caseLibrary is offered. false while its server is not running yet: the app does not offer it, but still knows the address as an official one. Read by: B." },
         "displayName": { "$ref": "#/$defs/zhEn", "description": "Name in the site picker. Example: {\"zh\": \"AI WorkDeck 国内站\", \"en\": \"AI WorkDeck China\"}." },
         "contactEmail": { "type": "string", "description": "Token [[support.email]] for this site. Example: \"hi@aiworkdeck.com\"." },
         "web": {
@@ -491,7 +492,7 @@
           "description": "Corner radius in px for --awd-radius-sm, -md, -dialog, -lg. 'mobile' gives the contract R group (sm, md, lg, field, pill).",
           "properties": {
             "sm": { "type": "number" }, "md": { "type": "number" }, "dialog": { "type": "number" }, "lg": { "type": "number" },
-            "mobile": { "type": "object", "required": ["sm", "md", "lg", "field", "pill"], "additionalProperties": { "type": "number" }, "description": "All five or none; without it the phone apps use neutral values." }
+            "mobile": { "type": "object", "required": ["sm", "md", "lg", "field", "pill"], "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 9999 }, "description": "Whole numbers from 0 to 9999, because the phone apps read them as integers. All five or none; without it the phone apps use neutral values." }
           }
         },
         "shadows": {

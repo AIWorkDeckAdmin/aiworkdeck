@@ -7,11 +7,13 @@ description: 插件系统领域（具体插件实现）。任务涉及尽调/脱
 
 ## 品牌（dev-board#2616）
 
-- 随包插件与内置 skill 里写 `[[brand]]`、`[[web.origin]]`（`brand/README.md`），宿主载入时换成实际名称：`PluginService.parseManifest` / `readL10n`、
-  `PluginBundledInstaller.available`、`SkillRegistry.parseSkillDir`。YAML 里整个值是令牌时必须加引号（`author: "[[brand]]"`），否则被读成列表。
+- 令牌只在我们自己随包发的文字里替换，且只替换一次；用户与第三方写的 skill、插件原样使用。
+  - 随包插件：安装（复制）时由 `PluginBundledInstaller.withNames` 换好，`PluginService` 载入时不再替换。
+  - 内置 skill：`skill.yml` 写 `brand_tokens: true` 才替换（`SkillRegistry.parseSkillDir`）。值整个是令牌时必须加引号（`author: "[[brand]]"`）。
 - **上架 zip 不能带令牌**：0.97 及更早的宿主不认识，会原样显示。`build.sh` 最后一步 `official-plugins/brand_zip.py` 把名称写进去，
   并加 `web/awd-brand.js`（`window.AWD_PACKAGED_BRAND`，面板里由 SDK 的 `awd.brandText()` 读取）。
-- 插件 JAR 用系统属性 `awd.host.name`、`awd.host.data-dir` 取产品名与数据目录，不要写死 `.aiworkdeck`。
+- 插件 JAR 用 `HostBrand` 取产品名与数据目录：0.98 起宿主给系统属性 `awd.host.*`；更早的宿主没有，由 `brand_zip.py` 写进 JAR 的 `awd-host.properties`。不要写死 `.aiworkdeck`。
+- zip 只含品牌提供的语言；`awd-account` 连接的主机取自品牌的 `firmPortals`，品牌没有就不出包。
 - 品牌可以用 `features.exclude{Services,Packs,Plugins}` 多拿掉几样，判断都走 `BuildProfile`。
 - 改了随包面板的内容要升 `manifest.json` 的版本号，已安装的副本只在版本更高时替换。
 

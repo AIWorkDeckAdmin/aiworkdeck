@@ -5,11 +5,12 @@
     "444caa72a9069247c14922ff9c4be01c0bbae82265f38898843423656e111db4  frontend/plugin-app/App.vue",
     "64a2f29a16ada818ef8d6e43ccbb601f44327aa6fb3da54966da6abe2f813c06  frontend/plugin-app/adapters/api.js",
     "c422c30d9d7d39727de6795fc25b1c7363bbda91d626aa055f2b46eb5fa5a8ab  frontend/plugin-app/adapters/bridge.js",
-    "6e33097acde4f50fa66f1a5b227482f1cf247e44aa2a75d4f23a7032c1041341  frontend/plugin-app/adapters/i18n.js",
+    "11f135550470c728973a3a8ac0d916b778257b83a8f3beee2ba78d1166f23754  frontend/plugin-app/adapters/i18n.js",
     "888a53cf74577ee92cd9c2072c738b6876734d994da6961ad4d273fbf5526485  frontend/plugin-app/index.html",
     "2983b83a711d9c1bfa1a26642efdc04421fa6c6bf98a7cd2421fefce43dae2cd  frontend/plugin-app/main.js",
     "4c50ce25db5435a40af6e85878ebe9a95d053e42abd107d7b0aed11f46250478  frontend/plugin-app/pages/panel.vue",
     "2111e917301d74de2511d2c859ccdb71b65d786285fb1bce1c5f2412a3fcaa56  frontend/scripts/build-business-plugins.mjs",
+    "da7540469c66b7e41a0c3a498723ebdf45acfb7c02a745a11a3bc66c6678a6e9  frontend/scripts/panel-messages.mjs",
     "ab0c1eb5bace4975967d152afc2d9f62cda6fce499240c2f036f324009be9213  frontend/src/components/AwdDialog.vue",
     "db7370c5670874ce2b3a293c60c450c248235cb5ca83b280e4516cf99e3a3a66  frontend/src/components/AwdDialogHost.vue",
     "689ff8d0da080239e3732b5b81450b3799f3fe028eb108c4ca44b5fe31c5e9e1  frontend/src/components/LitigationVisualPanel.vue",
@@ -69,7 +70,7 @@
     "578829d274e094e397f42bc31beff96ff3328abb4170930312d4a69f94e33cc5  frontend/src/locales/pt-BR/common.js",
     "b867183a14914cbb88184965dde7c9bdf8c744ff88f7048222772a34379fd3c5  frontend/src/locales/pt-BR/market.js",
     "ee16e9c3ed537fffe1dc1ae0959cc7034c009858db7be0375724cffbbe4bb37d  frontend/src/locales/pt-BR/panels.js",
-    "41afd3009796f5146e382d8a86a33a41d9c0237327cbe6f217198fca9265d5ab  frontend/src/locales/registry.js",
+    "87275c5d773e5abd384f70f0941f43afc40026844bf072639a975ff48ae43538  frontend/src/locales/registry.js",
     "6d418a49699d731222a028d4cdf3ead77dd837f7f5811aa6856ddf5a65955bc2  frontend/src/locales/ru-RU/account.js",
     "36e95022ba29a728df15427f3213463323c6de51945cdba475c715367f4a1fdf  frontend/src/locales/ru-RU/common.js",
     "2290de763d3efcc1bf68e3dc7e764fc97b08ef7a83d470c4c3b36138ba2b057d  frontend/src/locales/ru-RU/market.js",
@@ -94,7 +95,7 @@
     "64d4118dcffe963553f8d66799ff5b92cf5d0823f8d474a4ebefb936b551f3fd  frontend/src/locales/zh-TW/common.js",
     "8428313bad70b9b7c5bd9075e849fe41b4c14ce0988353694eb1d7c90590eb40  frontend/src/locales/zh-TW/market.js",
     "267f707308cdc47d157a2ca421e851fcdaf194f38d3044d78d8cd9dafe158348  frontend/src/locales/zh-TW/panels.js",
-    "e25f519bf68c2e643027a22296d39de0efaa2c05cf78b56529dd7a01f5d073e7  frontend/src/utils/appLanguage.js",
+    "2582a78bcdaf09c8f673cc85e46dea928caaaa3017feafff2956917f38fe4e87  frontend/src/utils/appLanguage.js",
     "48e218e684e128b406a9fbab1c9184831f77afdc882a2cdd7779dd1621b77569  frontend/src/utils/chartsInternalNames.js",
     "de6737505bf3a816a4392e937022a1cf6d66171f0074850a7b0cba6086f28c43  frontend/src/utils/dialog.js",
     "478ce3f14793d89f3332adef7ebb538befb14cbac280cd465ad203efeb40f19f  frontend/src/utils/dialogCore.js",
@@ -105,7 +106,7 @@
     "fd702cb43a352de78f794f3395b91f1a72f73de686f1c9f1e7bb39e8c4f1c5d1  frontend/src/utils/requireAccountCore.js",
     "a045f49184702274c016e64f0e324ca17c836599fb98421af7ba474a35816ad1  frontend/src/utils/toolDisplayNames.js",
     "da34888355803dfc9ff7b8f61fc93700b1265f58f80d50183b21493d3f3e3f1a  frontend/src/utils/userMessage.js",
-    "49db824b0901e5832f5cea7eb706366e280be1b9d24b15c9fa68b4a023b22cf7  frontend/vite.business-plugins.config.js",
+    "119dde24f3dc6a58fd348eb710db869114c156db92c6955ae31aee6019eede7d  frontend/vite.business-plugins.config.js",
     "e0fb272850466140ee5974ee2532978496ff0047274d9d0ba6127e097e58a79a  sdk/plugin-sdk/awd-plugin-sdk.js"
   ],
   "deps": {
@@ -122,11 +123,11 @@
     "node_modules/vue-router": "4.4.4"
   },
   "outputs": [
-    "d8abb84bc24985c28889cb9c50c7b7de0016c0bb1a7ffb2091b9e75a25a4097c  official-plugins/litigation-visual/web/assets/index-ac5hTCm_.js",
+    "de060da2d04f75f905aa71b7789d6dbb13be87478b7033ac0a72f40ec2ad525f  official-plugins/litigation-visual/web/assets/index-DjRzd8AB.js",
     "b28d04599812d2af56926865021a4a38cbc7462f1e57e61f7a79d84344e20025  official-plugins/litigation-visual/web/assets/index-cue8l4Oh.css",
-    "6eb4fc99fc2b3bd8d7c87c1e64b66f8d183d7d4474ede4a10c3eb330760983c4  official-plugins/litigation-visual/web/assets/pages-panel.BtbyK1en.js",
+    "24681759b578a342cbcf0464af2a7dfcf1c9bd48af75fe34e622557e9e066e10  official-plugins/litigation-visual/web/assets/pages-panel.DpX-Nl3x.js",
     "9d08c2bf111502588a20ee7b1765feafd2734acd92b84439e75ae0936b0b208c  official-plugins/litigation-visual/web/assets/panel-AvbKI9XI.css",
     "e2209341f39bc535dbc514cc44aa31d8cff5507df6ee8c127e048cf98db4d170  official-plugins/litigation-visual/web/assets/uni.9c374c3b.css",
-    "f39b50f2a5d0d7779a412c64cf69f95676c918ed088f5b4c45d609e346084f38  official-plugins/litigation-visual/web/index.html"
+    "32c70a46c5c865538416bdc7559a4abcc9e8adefb8f1fe5c46004e5b6df75bc3  official-plugins/litigation-visual/web/index.html"
   ]
 }
