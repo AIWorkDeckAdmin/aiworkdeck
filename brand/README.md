@@ -133,6 +133,12 @@ nothing is derived from another address. Without `registry` there is no marketpl
 | `art.installerSidebar`, `.installerHeader` | 164x314 and 150x57 BMP | Windows installer |
 | `art.og` | 1200x630 PNG | share picture of the website |
 
+### What a brand folder cannot change
+
+- **Some colours of the document editor.** The row and column headings in Excel files keep the green and grey of the
+  default brand; in dark mode the ruler and the scroll bars of the editor keep its greys too. The editor engine draws
+  them and has these colours built in. To change them you must build an engine of your own, see `desktop/lowa-build`.
+
 ## Tokens in texts
 
 Source texts name the brand with tokens, replaced once when a language is loaded, never on text a user typed.
@@ -231,6 +237,8 @@ node brand/tools/check-output.mjs --brand /path/to/your-brand release/mac-arm64 
 `allow/*.json` lists what both accept, each entry with its reason.
 
 ## Interface
+
+The loader and `validate.mjs` run on Node.js 20 or newer. `snapshot.mjs` and the tests need 22.15 or newer and say so.
 
 `tools/lib/brand.mjs` (ES modules) and `tools/lib/brand.cjs` (CommonJS) export the same functions. They need Node and
 nothing else. **Names, arguments and fields are only ever added.**
