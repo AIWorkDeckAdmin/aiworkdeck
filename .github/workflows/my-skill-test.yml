@@ -72,7 +72,7 @@ jobs:
           sh('cp','-r',PACK,'/root/pack2');m=json.load(open('/root/pack2/manifest.json'));m['version']='1.0.1';json.dump(m,open('/root/pack2/manifest.json','w'),ensure_ascii=False)
           f='/root/pack2/skills/contract-approval-note/SKILL.md';x=open(f).read();open(f,'w').write(x.replace('display_name: 合同审批说明','display_name: 合同审批说明第二版'))
           c,o=sh(H,'publish','/root/pack2');ok('publish version 1.0.1',c==0,o);print(o)
-          r=call('POST','/api/plugins/market/install',{'id':'company-legal-pack'});ok('update the pack',r[1].get('code')==0,r)
+          r=call('POST','/api/plugins/market/install',{'id':'company-legal-pack'});ok('update the pack',r[1].get('code')==0,r);call('POST','/api/plugins/company-legal-pack/enable')  # the app's own update button does this too
           v=[x for x in call('GET','/api/plugins/list')[1] if x['id']=='company-legal-pack'];print(json.dumps(v,ensure_ascii=False)[:500]);ok('version 1.0.1, still on',bool(v) and v[0].get('version')=='1.0.1' and v[0].get('enabled'),v)
           t,o,r=ask('请写审批说明');ok('the new text is used','合同审批说明第二版' in t,(t,o[-900:]))
           m['id']='skills-only-pack';m.pop('contributes');json.dump(m,open('/root/pack2/manifest.json','w'),ensure_ascii=False);sh('rm','-rf','/root/pack2/templates')
@@ -92,8 +92,8 @@ jobs:
           const shot = async t => { await p.waitForTimeout(2500); await p.screenshot({ path: `${++n}-${t}.png` }) }
           const step = async (t, f) => { try { await f() } catch (e) { console.log(t, String(e).split('\\n')[0]) } await shot(t) }
           await p.goto('https://app.qinghe-law.example/'); await p.waitForTimeout(8000); await shot('start')
-          await step('signed-in', async () => { const i = p.locator('input'); await i.nth(0).fill('admin'); await i.nth(1).fill(pw); await p.getByText(/^登\\s*录$/).last().click(); await p.waitForTimeout(8000) })
-          await step('market', () => p.getByText('插件', { exact: true }).first().click())
+          await step('signed-in', async () => { const i = p.locator('input'); await i.nth(0).fill('admin'); await i.nth(1).fill(pw); await p.getByText(/^登\s*录$/).last().click(); await p.waitForTimeout(8000) })
+          await step('market', () => p.locator('text=插件').first().click())
           await step('installed-skills', () => p.locator('.msb-tab', { hasText: '技能' }).first().click())
           await step('import', () => p.locator('.msb-import-skill-btn').first().click())
           await step('import-close', () => p.locator('.sm-foot-btns .sm-btn').first().click())
