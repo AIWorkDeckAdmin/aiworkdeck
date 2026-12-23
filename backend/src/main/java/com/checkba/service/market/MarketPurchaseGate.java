@@ -4,6 +4,7 @@
 package com.checkba.service.market;
 
 import cn.hutool.json.JSONUtil;
+import com.checkba.brand.BrandConfig;
 import com.checkba.service.account.AccountService;
 import com.checkba.service.entitlement.EntitlementService;
 import org.springframework.stereotype.Service;
@@ -43,14 +44,21 @@ public class MarketPurchaseGate {
 
     /** 没选站时只拦落在站点上的注册表地址；测试替身、自建源照常可用。 */
     public boolean mayContact(String url) {
-        return sites == null || sites.mayContact(url);
+        return url != null && !url.isBlank() && (sites == null || sites.mayContact(url));
     }
 
-    public String registryUrl(String configured, String kind) {
-        if (sites == null) return configured;
-        for (String host : java.util.List.of("www.aiworkdeck.com", "aiworkdeck.com", "www.workdeck.ai", "workdeck.ai")) {
-            if (("https://" + host + "/api/registry/" + kind).equals(configured))
-                return sites.profile().registryBaseUrl() + "/" + kind;
+    public String registryUrl(String startup, String kind) {
+        if (sites == null) return startup;
+        String configured = sites.address("ai." + kind + ".registry-url", startup);
+        // An address of one of our own registries means "the marketplace", so it follows the site of the user
+        BrandConfig brand = BrandConfig.get();
+        for (String site : java.util.List.of("cn", "intl")) {
+            if ((brand.host(site, "registry") + "/" + kind).equals(configured)
+                    || brand.webOrigins(site).stream().anyMatch(origin -> (origin + "/api/registry/" + kind).equals(configured)))
+            {
+                String current = sites.profile().registryBaseUrl();
+                return current.isBlank() ? "" : current + "/" + kind;
+            }
         }
         return configured;
     }
@@ -148,7 +156,7 @@ public class MarketPurchaseGate {
         String price = priceCents > 0 ? "（" + yuan(priceCents) + "）" : "";
         // 不再指路「去设置页」：4011 到了前端会就地弹登录层（登录后置，dev-board#1046）
         return "「" + itemName + "」是付费项目" + price
-                + "，连接 AI WorkDeck 账户后才能安装";
+                + com.checkba.service.LangText.zh("，连接 [[brand]] 账户后才能安装");
     }
 
     /** 付费项 + 未连账户 → AccountException(NOT_CONNECTED, reason=market)，全局处理器回 4011。 */

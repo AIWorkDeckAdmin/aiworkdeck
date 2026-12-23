@@ -8,7 +8,7 @@ description: 授权与计费领域。任务涉及解锁门（试用码/账户 Ke
 ## 切站后的官方案件库与消息中心（dev-board#1657）
 
 `OfficialCloudService` 在调用时从 `SiteProfileService` 解析当前账户站点，不得缓存启动站点；显式自建地址仍优先。国际站派生 `https://case.workdeck.ai`，与大陆案件库独立，不得回落大陆；服务上线与客户端代码交付须分别验收（dev-board#1659）。消息中心连接阶段的案件库业务异常与网络异常须进入既有云端不可用状态，保留本地来源；账户变化守卫仍拒绝旧账户结果。回归见 `OfficialCloudServiceTest` 与 `MessageCenterGatewayTest`。
-国际案件库未部署期间，`OfficialCloudEndpoint.INTL_CASE_SERVER_LIVE=false`（唯一开关，上线改 true；显式 `cloud.collab.base-url` 不受影响）令国际站 `resolve` 回 null：`connectOfficial` 不发请求，已登录抛 `OfficialCloudService.NotProvided`、未登录仍 4011；消息中心列表回 `cloudStatus:"none"`（无 cloudError、不计 partial）。
+国际案件库未部署期间，品牌配置 `sites.intl.caseLibraryOpen=false`（唯一开关，上线改 true；显式 `cloud.collab.base-url` 不受影响）令国际站 `resolve` 回 null：`connectOfficial` 不发请求，已登录抛 `OfficialCloudService.NotProvided`、未登录仍 4011；消息中心列表回 `cloudStatus:"none"`（无 cloudError、不计 partial）。
 
 
 ## 切站请求归属（dev-board#1660）
@@ -420,7 +420,21 @@ identitySync、平台Key申请或令牌签发。完成 setup 后再单独 exchan
   （cloud profile 显式 `closed`），所以只有「开了强制手机号 + 又开着注册」的部署才踩得到：
   期限后新注册仍会拿到一个能用的会话，直到下次登录才被拒。要不要一并关掉是待定的策略问题。
 
+**品牌（dev-board#2616）**：站点地址、注册表公钥、短信签名、发件人名、案件库与插件云主机名都来自品牌目录 `brand/<id>/brand.json`
+（规范见 `brand/README.md`），不再写在 Java 或 yml 里。Maven 把目录拷进 `classes/brand/`（`AWD_BRAND_DIR` 选品牌，缺省 `brand/aiworkdeck`；
+换品牌要 `mvn clean`）。yml 里写 `${brand.sites.cn.hosts.account}`，Java 里用 `com.checkba.brand.BrandConfig`；环境变量仍能覆盖 yml。
+品牌缺的值是空，绝不回落到默认品牌的值。测试：`BrandSnapshotTest`（默认品牌逐值不变）、`OtherBrandTest`（`acme` / `onesite` 里没有我们的值）；
+单独读 yml 的测试用 `BrandTestSupport.defaultBrandProperties()` 补上 `brand.*`。
+数据目录名是 `ids.dataDirName`：Spring 里写 `${awd.data-dir}`，Java 里用 `BrandConfig.get().dataDir()`，不要再写 `.aiworkdeck`。
+文案里不写产品名、公司名、客服邮箱，写令牌 `[[brand]]`、`[[company]]`、`[[support.main]]`（全表见 `brand/README.md`）：`LangText.branded(...)`（`LangText.of` 不替换：里面常拼着用户数据）、`i18n/*.json`、
+`prompts/*.md`、`@Tool` 说明与 `static/` 两个页面会自动替换；只有一种语言的字符串用 `LangText.zh(...)` / `LangText.en(...)` 包一层。
+
 **站点（双主站，2026-08-08）**
+- **一个账户属于哪个站点、随站点走的地址是什么，只在一处回答（dev-board#2616）**：账户地址归哪个站问 `BrandConfig.siteOf`（按品牌站点表里的
+  协议+主机+端口精确比对，不按域名的一部分猜；认不出的地址算默认站点）；插件市场、Skill 市场、封禁表、组件源、统计的地址由
+  `SiteAddresses.of` 从品牌站点表加运维覆盖算出，启动时与切站后走同一段（`SiteEnvironmentPostProcessor.apply`）。服务在用的时候问
+  `SiteProfileService.address` / `packSources`，不要用 `@Value` 在启动时存下来，否则切站后仍是旧站点。
+  运维覆盖的结果必须与 0.97.2 一致：`SiteOverridesTest`（录制自 v0.97.2）；切站等于重新启动：`SiteSwitchAddressesTest`。
 - 设计文档 `docs/superpowers/specs/2026-08-08-dual-site-architecture.md`（含实施记录一节，与设计有出入以那节为准）。
 - 两个站分的是**商业与合规**：币种、支付通道、发票、适用法、ICP 备案、默认语言、
   telemetry 落点、registry 落点。国内站 `www.aiworkdeck.com`（北京 ECS、微信支付、人民币、中国法），
