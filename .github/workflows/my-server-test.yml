@@ -55,7 +55,8 @@ jobs:
       - name: rollback
         run: sudo $H rollback && sudo $H try && sudo $H check && [ "$(sudo git -C /root/aiworkdeck describe --tags --exact-match)" = "$FROM" ]
       - name: Pictures of the first sign-in
-        if: always()
+        timeout-minutes: 8
+        continue-on-error: true
         run: |
           sudo apt-get install -y -q fonts-noto-cjk >/dev/null; mkdir -p /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --no-audit --no-fund playwright >/dev/null && npx playwright install --only-shell chromium >/dev/null
           cat > s.mjs <<'J'
