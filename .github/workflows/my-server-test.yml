@@ -20,7 +20,7 @@ jobs:
           sudo cp -r ../../trial-brand /etc/aiworkdeck/brand
           sudo openssl pkey -in /etc/aiworkdeck/registry.key -pubout -out /etc/aiworkdeck/brand/keys/registry.pub.pem
           sudo chmod -R a+rX /etc/aiworkdeck/brand
-          sudo sed -i "s#^RELEASE=.*#RELEASE=v0.97.2-brand.4#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#; s#^APP_HOST=.*#APP_HOST=app.qinghe-law.example#; s#^DOWNLOADS_READY=.*#DOWNLOADS_READY=1#" /etc/aiworkdeck/host.env
+          sudo sed -i "s#^RELEASE=.*#RELEASE=v0.97.2-brand.6#; s#^LISTEN_IPS=.*#LISTEN_IPS=127.0.0.1#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#; s#^APP_HOST=.*#APP_HOST=app.qinghe-law.example#; s#^DOWNLOADS_READY=.*#DOWNLOADS_READY=1#" /etc/aiworkdeck/host.env
       - run: sudo -E ./awd-host.sh build
       - run: sudo -E ./awd-host.sh install
       - run: sudo ./awd-host.sh seed && sudo ./awd-host.sh check
@@ -39,14 +39,14 @@ jobs:
           sudo bash -c './awd-host.sh restore /var/backups/aiworkdeck/2*'
           sudo ./awd-host.sh try
       - name: upgrade
-        run: sudo ./awd-host.sh upgrade v0.97.2-brand.5 && sudo ./awd-host.sh try
+        run: sudo ./awd-host.sh upgrade v0.97.2-brand.7 && sudo ./awd-host.sh try
       - name: git status after the build
         if: always()
-        run: for d in /opt/aiworkdeck/src/build-v0.97.2-brand.5 /opt/aiworkdeck/website/app; do echo "== $d"; sudo git -c safe.directory='*' -C $d status --porcelain | head -20; [ -z "$(sudo git -c safe.directory='*' -C $d status --porcelain)" ]; done
+        run: for d in /opt/aiworkdeck/src/build-v0.97.2-brand.7 /opt/aiworkdeck/website/app; do echo "== $d"; sudo git -c safe.directory='*' -C $d status --porcelain | head -20; [ -z "$(sudo git -c safe.directory='*' -C $d status --porcelain)" ]; done
       - name: Nothing of the default brand left
         if: always()
         run: |
-          B=/opt/aiworkdeck/src/build-v0.97.2-brand.5
+          B=/opt/aiworkdeck/src/build-v0.97.2-brand.7
           for p in $B/office-addin/dist-deploy $B/office-addin/dist-wps $B/frontend/dist/build/client-portal $B/frontend/dist/build/h5 /opt/aiworkdeck/cloud/backend.jar /opt/aiworkdeck/website/app/.next/server /opt/aiworkdeck/website/app/.next/static /opt/aiworkdeck/website/app/public; do echo "== $p"; sudo /usr/local/bin/node ../../brand/tools/check-output.mjs --brand /etc/aiworkdeck/brand $p 2>&1 | tail -12 | cut -c1-220; done
       - name: Pictures
         if: always()
