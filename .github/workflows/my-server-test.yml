@@ -1,0 +1,53 @@
+name: Example brand, server
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { REPO_MAIN: "https://github.com/AIWorkDeckAdmin/aiworkdeck.git" }
+    permissions: { contents: read }
+    defaults: { run: { working-directory: deploy/self-host } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: AIWorkDeckAdmin/brand-qinghe, path: trial-brand }
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: |
+          sudo -E ./awd-host.sh init
+          # a key pair of its own: the private half of the example brand never leaves the author's machine
+          sudo cp -r ../../trial-brand /etc/aiworkdeck/brand
+          sudo openssl pkey -in /etc/aiworkdeck/registry.key -pubout -out /etc/aiworkdeck/brand/keys/registry.pub.pem
+          sudo chmod -R a+rX /etc/aiworkdeck/brand
+          sudo sed -i "s#^RELEASE=.*#RELEASE=my-brand#; s#^WEBSITE_REF=.*#WEBSITE_REF=eba12e8bc544dc80d3847f019f6d778879a9c12b#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#; s#^APP_HOST=.*#APP_HOST=app.qinghe-law.example#; s#^DOWNLOADS_READY=.*#DOWNLOADS_READY=1#" /etc/aiworkdeck/host.env
+      - run: sudo -E ./awd-host.sh build
+      - run: sudo -E ./awd-host.sh install
+      - run: sudo -E ./awd-host.sh seed && sudo -E ./awd-host.sh check && sudo -E ./awd-host.sh try
+      - name: git status after the build
+        if: always()
+        run: for d in /opt/aiworkdeck/src/build-my-brand /opt/aiworkdeck/website/app; do echo "== $d"; sudo git -c safe.directory='*' -C $d status --porcelain | head -20; done
+      - name: Nothing of the default brand left
+        if: always()
+        run: |
+          B=/opt/aiworkdeck/src/build-my-brand
+          for p in $B/office-addin/dist-deploy $B/office-addin/dist-wps $B/frontend/dist/build/client-portal $B/frontend/dist/build/h5 /opt/aiworkdeck/cloud/backend.jar /opt/aiworkdeck/website/app/.next/server /opt/aiworkdeck/website/app/.next/static /opt/aiworkdeck/website/app/public; do echo "== $p"; sudo /usr/local/bin/node ../../brand/tools/check-output.mjs --brand /etc/aiworkdeck/brand $p 2>&1 | tail -12 | cut -c1-220; done
+      - name: Pictures
+        if: always()
+        run: |
+          mkdir -p /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --no-audit --no-fund playwright >/dev/null && npx playwright install --only-shell chromium >/dev/null
+          cat > s.mjs <<'J'
+          import { chromium } from 'playwright'
+          const b = await chromium.launch({ args: ['--host-resolver-rules=MAP *.qinghe-law.example 127.0.0.1'] })
+          const c = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 860 }, locale: 'zh-CN' })
+          for (const [n, u, w] of [['home','https://www.qinghe-law.example/zh',2500],['account','https://www.qinghe-law.example/zh/account',2500],['terms','https://www.qinghe-law.example/zh/legal/terms',1500],['web','https://www.qinghe-law.example/web/',20000],['taskpane','https://addin.qinghe-law.example/office-addin/taskpane.html',3000],['portal','https://case.qinghe-law.example/client/',4000],['app','https://app.qinghe-law.example/',6000]]) {
+            const p = await c.newPage(); const ext = new Set(); p.on('request', r => { const h = new URL(r.url()).host; if (r.url().startsWith('http') && !h.endsWith('qinghe-law.example')) ext.add(h) })
+            await p.goto(u, { timeout: 40000 }).catch(e => console.log(n, String(e).slice(0, 120))); await p.waitForTimeout(w); await p.screenshot({ path: n + '.png' }); console.log(n, await p.title(), [...ext].join(' ')); await p.close()
+          }
+          await b.close()
+          J
+          node s.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: '/tmp/shots/*.png', retention-days: 5 }
