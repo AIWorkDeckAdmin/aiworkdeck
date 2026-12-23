@@ -425,6 +425,10 @@ identitySync、平台Key申请或令牌签发。完成 setup 后再单独 exchan
 换品牌要 `mvn clean`）。yml 里写 `${brand.sites.cn.hosts.account}`，Java 里用 `com.checkba.brand.BrandConfig`；环境变量仍能覆盖 yml。
 品牌缺的值是空，绝不回落到默认品牌的值。测试：`BrandSnapshotTest`（默认品牌逐值不变）、`OtherBrandTest`（`acme` / `onesite` 里没有我们的值）；
 单独读 yml 的测试用 `BrandTestSupport.defaultBrandProperties()` 补上 `brand.*`。
+**卖什么、卖多少钱来自品牌目录的 `pricing.json`**（按站点；`BrandConfig.sells / sellsCreditIn / price / isLimited`）：没写的不卖——`AccountService`（Pro、充值、解锁、插件通行证）、
+`MobileBillingService`（报价、下单、各应用商店档位）和 `MarketPurchaseGate`（付费项不列出、不能装）都在本机拒绝，不联系官网；查单与确认不拦，钱已经付过。
+某个解锁没有价格 = 那条免费额度不执行（`EntitlementService.isEnabled` 恒真），服务器自己的空间、文件大小、保留时间限制不变。默认品牌缺 `pricing.json` 或缺解锁价时拒绝启动。测试 `BrandPricingTest`。
+额度用完的提示有两套：站点卖充值时说「充值后重试」，不卖时改说请联系运营方。后端走 `TopUp.text(键, 中, 英)`，第二套 20 语种在 `i18n/no-top-up.json`；加载项用 `sellsTopUp(serverUrl)`。新写这类文案必须两套都有，`BrandTopUpTextTest` 会扫源码。
 数据目录名是 `ids.dataDirName`：Spring 里写 `${awd.data-dir}`，Java 里用 `BrandConfig.get().dataDir()`，不要再写 `.aiworkdeck`。
 文案里不写产品名、公司名、客服邮箱，写令牌 `[[brand]]`、`[[company]]`、`[[support.main]]`（全表见 `brand/README.md`）：`LangText.branded(...)`（`LangText.of` 不替换：里面常拼着用户数据）、`i18n/*.json`、
 `prompts/*.md`、`@Tool` 说明与 `static/` 两个页面会自动替换；只有一种语言的字符串用 `LangText.zh(...)` / `LangText.en(...)` 包一层。
@@ -1063,6 +1067,7 @@ cost 为 null 原样保留 —— 对账未完成时显示「待结算」，绝�
     OpenRouter Key 不得绕过账户；`ensurePaidAccess(userId)` 给异步任务入口预检，不能代替实际请求前的检查。
     主/子 Agent 每轮重新获取模型，听写与 PPT 的直接取 key 路径也须经过余额闸。
     前端 `requireRecharge` 复用 `RechargeDialog` 就地充值；HTTP（含聊天直连 fetch）与 SSE 按机器码处理，不自动重发付费操作。
+    价格、币种、能不能买只看 `utils/siteLinks.js` 的 `activeSite()`（响应式，没查到站点时是空串，弹窗不出）；`siteLinks()` 带国内站兜底，只许用来拼链接。0.97.2 用兜底定价，国际站客户会看到「¥50」而下的是 50 美元的单（`tests/account/site-before-price.test.mjs`）。
     工具内部的账户失败由 `ToolRegistry` 发 `account_action_required` 非终态 SSE，弹账户操作框同时让模型基于已有信息继续，
     不能借用终态 `error` 事件；普通供应商故障不弹账户框。认证表单自身请求不得自动弹登录层，以免等待自身弹框完成。
     编辑器明确查询（lookup/refresh）账户/余额失败须穿透为结构化异常，不能吞成“未配置 Key”或空结果。

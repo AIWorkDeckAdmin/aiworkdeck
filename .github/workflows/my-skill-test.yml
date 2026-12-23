@@ -46,7 +46,8 @@ jobs:
               s=subprocess.Popen(['curl','-sN','--max-time','40','--cacert','/etc/aiworkdeck/tls/ca.crt','-H','X-Session-Id: '+S['X-Session-Id'],f'{APP}/api/agent/connect/{c}'],stdout=subprocess.PIPE);time.sleep(2)
               r=call('POST','/api/agent/chat',{'projectId':p.get('id'),'conversationId':c,'message':text,'agentMode':'agent'});o=s.communicate()[0].decode('utf-8','replace');return ''.join(re.findall(r'[\u4e00-\u9fff：。]',o)),o,r
           pw=re.search(r'app 管理员 admin 初始口令：(\S+)',sh(H,'admin')[1]).group(1)
-          r=call('POST','/api/auth/login',{'username':'admin','password':pw})[1];S['X-Session-Id']=(r.get('data') or {}).get('token') or r.get('token') or '';ok('admin signs in',bool(S['X-Session-Id']),r)
+          r=call('POST','/api/auth/login',{'username':'admin','password':pw})[1];S['X-Session-Id']=(r.get('data') or {}).get('sessionId') or '';ok('admin signs in',bool(S['X-Session-Id']),r)
+          json.dump({'pw':pw},open('/tmp/app.json','w'));os.chmod('/tmp/app.json',0o644)
           key=json.load(open('/var/lib/aiworkdeck/rehearsal/state.json'))['key'];r=call('POST','/api/account/connect',{'key':key});ok('account connected',r[0]==200,r)
           s=skills();ok('preinstalled skill of the brand folder',isinstance(s,dict) and 'legal-weekly-report' in s,list(s)[:40]);print(json.dumps(s.get('legal-weekly-report'),ensure_ascii=False))
           z=io.BytesIO();zf=zipfile.ZipFile(z,'w');base=PACK+'/skills/seal-request-check/'
@@ -69,12 +70,13 @@ jobs:
           t,o,r=ask('请写审批说明');ok('the trigger words use the skill of the pack','合同审批说明' in t,(t,o[-900:],r));print(t[-120:])
           r=call('GET','/api/plugins/contributed/templates')[1];ok('its template is offered','合同审批说明' in json.dumps(r,ensure_ascii=False),r)
           sh('cp','-r',PACK,'/root/pack2');m=json.load(open('/root/pack2/manifest.json'));m['version']='1.0.1';json.dump(m,open('/root/pack2/manifest.json','w'),ensure_ascii=False)
-          f='/root/pack2/skills/contract-approval-note/SKILL.md';x=open(f).read();open(f,'w').write(x.replace('aiworkdeck-display-name: 合同审批说明','aiworkdeck-display-name: 合同审批说明第二版'))
+          f='/root/pack2/skills/contract-approval-note/SKILL.md';x=open(f).read();open(f,'w').write(x.replace('display_name: 合同审批说明','display_name: 合同审批说明第二版'))
           c,o=sh(H,'publish','/root/pack2');ok('publish version 1.0.1',c==0,o);print(o)
           r=call('POST','/api/plugins/market/install',{'id':'company-legal-pack'});ok('update the pack',r[1].get('code')==0,r)
           v=[x for x in call('GET','/api/plugins/list')[1] if x['id']=='company-legal-pack'];print(json.dumps(v,ensure_ascii=False)[:500]);ok('version 1.0.1, still on',bool(v) and v[0].get('version')=='1.0.1' and v[0].get('enabled'),v)
           t,o,r=ask('请写审批说明');ok('the new text is used','合同审批说明第二版' in t,(t,o[-900:]))
-          json.dump({'pw':pw,'sid':S['X-Session-Id']},open('/tmp/app.json','w'));os.chmod('/tmp/app.json',0o644)
+          m['id']='skills-only-pack';m.pop('contributes');json.dump(m,open('/root/pack2/manifest.json','w'),ensure_ascii=False);sh('rm','-rf','/root/pack2/templates')
+          c,o=sh(H,'publish','/root/pack2');ok('a pack with skills only',c==0,o);print(o)
           print('FAILED: '+', '.join(bad) if bad else 'ALL OK');sys.exit(1 if bad else 0)
           PY
           sudo H=$H python3 -I /tmp/skill_test.py
@@ -85,12 +87,12 @@ jobs:
           cat > s.mjs <<'J'
           import { chromium } from 'playwright'
           import fs from 'node:fs'
-          const { sid } = JSON.parse(fs.readFileSync('/tmp/app.json', 'utf8')), b = await chromium.launch(), c = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 860 }, locale: 'zh-CN' })
-          await c.addInitScript(s => { for (const k of ['sessionId', 'token']) localStorage.setItem(k, JSON.stringify({ type: 'string', data: s })) }, sid)
+          const { pw } = JSON.parse(fs.readFileSync('/tmp/app.json', 'utf8')), b = await chromium.launch(), c = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 860 }, locale: 'zh-CN' })
           const p = await c.newPage(); p.setDefaultTimeout(8000); let n = 0
           const shot = async t => { await p.waitForTimeout(2500); await p.screenshot({ path: `${++n}-${t}.png` }) }
           const step = async (t, f) => { try { await f() } catch (e) { console.log(t, String(e).split('\\n')[0]) } await shot(t) }
           await p.goto('https://app.qinghe-law.example/'); await p.waitForTimeout(8000); await shot('start')
+          await step('signed-in', async () => { const i = p.locator('input'); await i.nth(0).fill('admin'); await i.nth(1).fill(pw); await p.getByText(/^登\\s*录$/).last().click(); await p.waitForTimeout(8000) })
           await step('market', () => p.getByText('插件', { exact: true }).first().click())
           await step('installed-skills', () => p.locator('.msb-tab', { hasText: '技能' }).first().click())
           await step('import', () => p.locator('.msb-import-skill-btn').first().click())
