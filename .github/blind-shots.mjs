@@ -72,13 +72,10 @@ try {
   await q.getByText(/^登\s*录$/).last().click(); await q.waitForTimeout(8000)
 } catch (e) { console.log('app login failed', e.message.split('\n')[0]) }
 await shot(q, 'app-workbench'); await titles()
-await click(/^外观$/); await shot(q, 'app-appearance-menu')
-if (await click(/^(深色|暗色|深色模式)$/)) { await shot(q, 'app-dark-workbench') }
-await click(/^设置$/); await shot(q, 'app-settings'); await titles()
-const nav = await q.evaluate(() => document.body.innerText); console.log('settings text:', nav.slice(0, 1500).replace(/\n/g, ' / '))
-await click(/^关于/); await shot(q, 'app-about')
-await click(/^(账户|账号|个人中心)/); await shot(q, 'app-account')
-await click(/^(AI|模型)/); await shot(q, 'app-ai')
-await go(q, `${APP}/`); await click(/^简体中文$/); await click(/^English$/); await q.waitForTimeout(4000); await shot(q, 'app-english')
-await click(/^Settings$/); await shot(q, 'app-settings-en'); await click(/^About/); await shot(q, 'app-about-en')
+const menu = async (item) => { await q.getByTitle(/^(设置|Settings)$/).first().click().catch(e => console.log(e.message.split('\n')[0])); await q.waitForTimeout(1500); await q.getByText(item).last().click().catch(e => console.log(e.message.split('\n')[0])); await q.waitForTimeout(5000) }
+await menu(/^设置$/); await shot(q, 'app-settings'); await titles()
+console.log('settings text:', (await q.evaluate(() => document.body.innerText)).slice(0, 2500).replace(/\n/g, ' / '))
+for (const [re, n] of [[/^关于/, 'about'], [/^(账户|账号)/, 'account'], [/^(AI|模型)/, 'ai'], [/^(许可|开源)/, 'licence']]) { if (await click(re)) { await shot(q, 'app-' + n); console.log(n, 'text:', (await q.evaluate(() => document.body.innerText)).slice(0, 2000).replace(/\n/g, ' / ')) } }
+await q.getByTitle(/^外观$/).first().click().catch(() => {}); await q.getByText(/^深色$/).last().click().catch(() => {}); await q.waitForTimeout(2000); await shot(q, 'app-settings-dark')
+for (const [u, n] of [['zh/about', 'web-about'], ['zh/pricing', 'web-pricing'], ['en/pricing', 'web-pricing-en'], ['zh/community', 'web-community'], ['zh/download', 'web-download'], ['zh/start', 'web-start']]) await go(p, `${W}/${u}`, n)
 await b.close()

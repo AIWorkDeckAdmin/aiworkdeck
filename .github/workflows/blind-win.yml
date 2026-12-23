@@ -1,0 +1,36 @@
+name: blind windows pictures
+on:
+  push:
+    branches: [my-brand-chengchuan]
+    paths: [.github/workflows/blind-win.yml, .github/blind-win.mjs]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  shot:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github }
+      - run: gh run download 51281695260 -R ${{ github.repository }} -n desktop-Windows -D dl; Get-ChildItem -Recurse dl | Select-Object FullName,Length
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: install and start
+        run: |
+          $setup = Get-ChildItem -Recurse dl -Filter *.exe | Select-Object -First 1
+          Get-AuthenticodeSignature $setup.FullName | Format-List Status
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Depth 2 -Filter *.exe | Where-Object { $_.FullName -match 'chengchuan|澄川' -and $_.Name -notmatch 'Uninstall|elevate' } | Select-Object -First 1
+          $exe.FullName
+          Start-Process $exe.FullName -ArgumentList '--remote-debugging-port=9222'
+          Start-Sleep 60
+          Get-ChildItem "$env:USERPROFILE" -Force -Filter '.c*' | Select-Object Name
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse | Select-Object Name
+      - run: |
+          npm init -y | Out-Null; npm i --no-audit --no-fund playwright@1 | Out-Null
+          Copy-Item .github/blind-win.mjs .; node blind-win.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: win-shots, path: shots }
