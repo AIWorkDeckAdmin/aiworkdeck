@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 180
     defaults:
       run:
-        shell: sudo -H /usr/local/bin/term {0}
+        shell: sudo -i /usr/local/bin/term {0}
     steps:
       - name: "test harness: behave like a root terminal, note free disk (not in handbook)"
         shell: bash
@@ -32,6 +32,8 @@ jobs:
         run: |
           cd /root/aiworkdeck/deploy/self-host
           ./awd-host.sh init
+      - name: "1.2 GUESS: template says RELEASE=v0.97.2, which is not the release being installed; set it"
+        run: sed -i 's/^RELEASE=.*/RELEASE=v0.97.2-brand.9/' /etc/aiworkdeck/host.env
       - name: "(read the config file the handbook points to)"
         run: cat /etc/aiworkdeck/host.env
       - name: "1.3 build"
