@@ -17,6 +17,9 @@ function changedPlugins(change, { hostReplacesTokens = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'brand-snap-'))
   try {
     fs.cpSync(path.join(REPO, 'official-plugins'), path.join(root, 'official-plugins'), { recursive: true, filter: (p) => !/[\\/](node_modules|target|backend)$/.test(p) })
+    // Panel texts are read through the plugin SDK and the context the workbench sends.
+    for (const rel of ['sdk/plugin-sdk', 'frontend/src/config', 'frontend/scripts', 'frontend/package.json', 'scripts']) fs.cpSync(path.join(REPO, rel), path.join(root, rel), { recursive: true })
+    fs.symlinkSync(KIT_DIR, path.join(root, 'brand'))
     fs.mkdirSync(path.join(root, 'backend/src/main/java'), { recursive: true })
     fs.writeFileSync(path.join(root, 'backend/src/main/java/PluginTexts.java'), hostReplacesTokens ? 'class PluginTexts { String s = BrandConfig.get().resolve("l10n/en-US.json", "en-US"); }' : '')
     change((rel, from, to) => {
@@ -56,6 +59,9 @@ test('a changed name fails and is shown; a wrong grammar form too', () => {
 test('tokens in program code resolve in every language, with the right company name', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'brand-snap-'))
   try {
+    // Panel texts are read through the plugin SDK and the context the workbench sends.
+    for (const rel of ['sdk/plugin-sdk', 'frontend/src/config', 'frontend/scripts', 'frontend/package.json', 'scripts']) fs.cpSync(path.join(REPO, rel), path.join(root, rel), { recursive: true })
+    fs.symlinkSync(KIT_DIR, path.join(root, 'brand'))
     fs.mkdirSync(path.join(root, 'backend/src/main/java'), { recursive: true })
     fs.mkdirSync(path.join(root, 'backend/src/main/java/com/checkba/service'), { recursive: true })
     fs.writeFileSync(path.join(root, 'backend/src/main/java/com/checkba/service/LangText.java'), 'class LangText { String of(String s) { return BrandConfig.get().resolve(s, "zh-CN"); } }')
@@ -81,17 +87,11 @@ test('git ignores no file of the brand kit', () => {
   assert.deepEqual(run.stdout.split('\n').filter((l) => l.startsWith('!!') && !l.includes('.DS_Store')), [])
 })
 
-test('code is told from comments, also behind a quote in a regular expression', async () => {
-  const { codeMatches } = await import('../snapshots/common.mjs')
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'brand-code-')), 'a.js')
-  const has = (text) => { fs.writeFileSync(file, text); return codeMatches(file, /\bbrandText\(/) }
-  try {
-    for (const quote of ['`', "'", '"']) {
-      assert.equal(has(`const a = s.replace(/[${quote}*_]/g, '')\n// brandText(x)\n`), false, quote)
-      assert.equal(has(`const a = s.replace(/[${quote}*_]/g, '')\nbrandText(x)\n`), true, quote)
-    }
-    assert.equal(has('const half = a / 2 // brandText(x)\nconst b = c / d\n'), false)
-    assert.equal(has("const url = 'https://x.example' + brandText(y)\n"), true, 'the slashes of an address start no comment')
-    assert.equal(has('String s = """\n it\'s "one" // text\n """; /* brandText(x) */\n'), false, 'a Java text block')
-  } finally { fs.rmSync(path.dirname(file), { recursive: true }) }
+test('a panel that only mentions brandText in a comment shows its tokens, and that is a difference', () => {
+  const run = changedPlugins((edit) => {
+    const file = 'pitch-materials/web/panel.js'
+    edit(file, '(window.awd?.brandText || String)(', '/* window.awd.brandText */ (')
+  })
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /pitch-materials\/[\w-]+ > panel\.err\./)
 })
