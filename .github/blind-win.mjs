@@ -16,10 +16,6 @@ const shot = async (n) => {
 }
 await p.waitForTimeout(20000); await shot('win-1-first')
 const click = async (re) => { for (const l of [p.getByTitle(re), p.getByText(re)]) for (const el of (await l.all()).reverse()) if (await el.isVisible().catch(() => false)) { await el.click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(3000); console.log('clicked', re); return true } console.log('not found', re); return false }
-await p.getByText(/^Sign In$/).first().click().catch(e => console.log(e.message.split('\n')[0])); await shot('win-signin')
-await p.keyboard.press('Escape'); await p.getByText(/^(×|✕)$/).last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(1500)
-await p.getByText(/^Help$/).first().click().catch(e => console.log(e.message.split('\n')[0])); await shot('win-help')
+await p.getByText(/^Chengchuan Desk$/).first().click().catch(e => console.log(e.message.split('\n')[0])); await shot('win-appmenu')
 if (await click(/^About/)) await shot('win-about')
-await p.keyboard.press('Escape')
-await p.getByTitle(/^Appearance$/).first().click({ timeout: 5000 }).catch(e => console.log(e.message.split('\n')[0])); await p.getByText(/^Dark$/).last().click({ timeout: 5000 }).catch(e => console.log(e.message.split('\n')[0])); await shot('win-dark')
 await b.close()
