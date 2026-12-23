@@ -30,20 +30,24 @@ for (const scheme of ['light', 'dark']) {
 // first visit: set a password with a rehearsal SMS code, then look at the signed-in account page
 const c = await ctx(); const p = await c.newPage()
 await go(p, `${W}/zh/account`)
+p.on('console', m => m.type() === 'error' && console.log('console error:', m.text().slice(0, 200)))
+p.on('requestfailed', r => console.log('request failed:', r.url().slice(0, 200)))
+p.on('request', r => { if (!/chengchuan\.example|^data:|^blob:/.test(r.url())) console.log('outside request:', r.url().slice(0, 200)) })
 try {
   await p.getByText('设置密码').first().click(); await p.waitForTimeout(2000)
+  await p.locator('input:visible').first().fill('13900001234'); await p.waitForTimeout(8000)
+  const btn = p.getByRole('button', { name: /获取验证码/ })
+  console.log('get-code button enabled:', await btn.isEnabled())
   await shot(p, 'web-set-password')
-  await p.locator('input:visible').first().fill('13900001234')
-  await p.getByText(/获取验证码|发送验证码/).first().click(); await p.waitForTimeout(3000)
+  if (!(await btn.isEnabled())) { await p.getByText('使用兼容验证').click(); await p.waitForTimeout(5000); await shot(p, 'web-compat-check') }
+  console.log('get-code button enabled now:', await btn.isEnabled())
+  await btn.click({ timeout: 10000 }); await p.waitForTimeout(4000); await shot(p, 'web-after-getcode')
   const out = execSync('/root/aiworkdeck/deploy/self-host/awd-host.sh sms-code').toString(); console.log('sms-code:', out)
   const code = out.match(/"code":"(\d+)"/)[1]
-  for (const i of await p.locator('input:visible').all()) {
-    const t = await i.getAttribute('type'), ph = (await i.getAttribute('placeholder')) || '', lab = await i.evaluate(e => (e.closest('label') || e.parentElement).innerText)
-    if (t === 'checkbox') await i.check().catch(() => {})
-    else if (t === 'password') await i.fill('Walk-test-2026!')
-    else if (/验证码/.test(ph + lab)) await i.fill(code)
-  }
-  await p.getByRole('button', { name: /设置|注册|确认|提交|登录/ }).last().click(); await p.waitForTimeout(6000)
+  await p.locator('input:visible').nth(1).fill(code)
+  await p.getByRole('button', { name: '验证并继续' }).click(); await p.waitForTimeout(5000); await shot(p, 'web-password-step')
+  for (const i of await p.locator('input[type=password]:visible').all()) await i.fill('Walk-test-2026!')
+  await p.locator('form button[type=submit]:visible').last().click(); await p.waitForTimeout(6000)
 } catch (e) { console.log('signup failed', e.message.split('\n')[0]) }
 await shot(p, 'web-account-signed-in')
 await go(p, `${W}/web/`, 'web-editor')
@@ -68,16 +72,13 @@ try {
   await q.getByText(/^登\s*录$/).last().click(); await q.waitForTimeout(8000)
 } catch (e) { console.log('app login failed', e.message.split('\n')[0]) }
 await shot(q, 'app-workbench'); await titles()
-for (const t of [/^(知道了|跳过|稍后|暂不|关闭引导)/]) await click(t)
-await shot(q, 'app-workbench-2')
-if (await click(/^新建项目/)) {
-  await shot(q, 'app-new-project')
-  await q.locator('input:visible').last().fill('澄川测试案').catch(() => {})
-  await click(/^(创建|确定|确认|完成)$/); await q.waitForTimeout(5000); await shot(q, 'app-project'); await titles()
-}
-await click(/^设置/); await shot(q, 'app-settings'); await titles()
-if (!/settings/.test(q.url())) { await go(q, `${APP}/#/pages/settings/settings`); await shot(q, 'app-settings-route') }
+await click(/^外观$/); await shot(q, 'app-appearance-menu')
+if (await click(/^(深色|暗色|深色模式)$/)) { await shot(q, 'app-dark-workbench') }
+await click(/^设置$/); await shot(q, 'app-settings'); await titles()
+const nav = await q.evaluate(() => document.body.innerText); console.log('settings text:', nav.slice(0, 1500).replace(/\n/g, ' / '))
 await click(/^关于/); await shot(q, 'app-about')
-await click(/^(外观|界面|通用|主题)/); await shot(q, 'app-appearance')
-if (await click(/^(深色|暗色|深色模式)$/)) { await shot(q, 'app-dark'); await go(q, `${APP}/`); await shot(q, 'app-dark-workbench') }
+await click(/^(账户|账号|个人中心)/); await shot(q, 'app-account')
+await click(/^(AI|模型)/); await shot(q, 'app-ai')
+await go(q, `${APP}/`); await click(/^简体中文$/); await click(/^English$/); await q.waitForTimeout(4000); await shot(q, 'app-english')
+await click(/^Settings$/); await shot(q, 'app-settings-en'); await click(/^About/); await shot(q, 'app-about-en')
 await b.close()
