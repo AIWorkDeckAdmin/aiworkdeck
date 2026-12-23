@@ -103,6 +103,14 @@ test('a name with quotes keeps the skill files and the script of a package valid
   assert.match(fs.readFileSync(script, 'utf8'), /正在 O\\x27Neil \\x22&\\x22 \\x60\\x24\{x\}\\x60 \\x5c 的 DPIA/)
 })
 
+test('panels find the names and the logo mark of the brand in the package', async () => {
+  const window = {}
+  new Function('window', pack('clipboard', fixture('acme')).files['web/awd-brand.js'])(window)
+  assert.equal(window.AWD_PACKAGED_BRAND['en-US'].brand, 'Acme Desk')
+  const { markDataUrl } = await import('../../../brand/tools/vite-plugin-brand.mjs')
+  if (markDataUrl) assert.match(window.AWD_PACKAGED_BRAND.mark, /^data:image\//)
+})
+
 test('a finished package is refused and kept', () => {
   const { zip } = pack('voice')
   const again = spawnSync('python3', [path.join(plugins, 'brand_zip.py'), zip], { encoding: 'utf8' })
