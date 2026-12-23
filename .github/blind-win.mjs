@@ -16,11 +16,10 @@ const shot = async (n) => {
 }
 await p.waitForTimeout(20000); await shot('win-1-first')
 const click = async (re) => { for (const l of [p.getByTitle(re), p.getByText(re)]) for (const el of (await l.all()).reverse()) if (await el.isVisible().catch(() => false)) { await el.click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(3000); console.log('clicked', re); return true } console.log('not found', re); return false }
-let n = 2
-for (const re of [/^(同意|同意并继续|知道了|Agree.*)$/, /^(跳过|稍后|暂不登录|先不登录|本地使用|进入工作台|开始使用|直接使用|Skip.*|Continue without.*)/, /^(跳过|稍后|暂不|开始使用|进入)/]) if (await click(re)) await shot(`win-${n++}`)
-await p.getByTitle(/^(设置|Settings)$/).first().click({ timeout: 5000 }).catch(e => console.log('no settings button', e.message.split('\n')[0])); await p.waitForTimeout(1500); await shot('win-menu')
-await click(/^(设置|Settings)$/); await shot('win-settings')
-if (await click(/^(关于|About)/)) await shot('win-about')
-if (await click(/^(账户|账号|Account)/)) await shot('win-account')
-await click(/^外观$/); await click(/^深色$/); await shot('win-dark')
+await p.getByText(/^Sign In$/).first().click().catch(e => console.log(e.message.split('\n')[0])); await shot('win-signin')
+await p.keyboard.press('Escape'); await p.getByText(/^(×|✕)$/).last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(1500)
+await p.getByText(/^Help$/).first().click().catch(e => console.log(e.message.split('\n')[0])); await shot('win-help')
+if (await click(/^About/)) await shot('win-about')
+await p.keyboard.press('Escape')
+await p.getByTitle(/^Appearance$/).first().click({ timeout: 5000 }).catch(e => console.log(e.message.split('\n')[0])); await p.getByText(/^Dark$/).last().click({ timeout: 5000 }).catch(e => console.log(e.message.split('\n')[0])); await shot('win-dark')
 await b.close()
