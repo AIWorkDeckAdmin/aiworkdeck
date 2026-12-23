@@ -6,7 +6,7 @@ permissions:
 jobs:
   server:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions: { contents: read }
     defaults: { run: { working-directory: deploy/self-host } }
     steps:
@@ -23,14 +23,30 @@ jobs:
           sudo sed -i "s#^RELEASE=.*#RELEASE=v0.97.2-brand.4#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#; s#^APP_HOST=.*#APP_HOST=app.qinghe-law.example#; s#^DOWNLOADS_READY=.*#DOWNLOADS_READY=1#" /etc/aiworkdeck/host.env
       - run: sudo -E ./awd-host.sh build
       - run: sudo -E ./awd-host.sh install
-      - run: sudo -E ./awd-host.sh seed && sudo -E ./awd-host.sh check && sudo -E ./awd-host.sh try
+      - run: sudo ./awd-host.sh seed && sudo ./awd-host.sh check
+      - name: Use it, and list every outside address it contacts
+        run: |
+          sudo ./awd-host.sh outgoing 90 > /tmp/outgoing.txt & 
+          sleep 3; sudo ./awd-host.sh try; wait
+          cat /tmp/outgoing.txt
+          ! grep -E 'aiworkdeck|workdeck\.ai' /tmp/outgoing.txt
+      - name: Lose everything, restore the backup
+        run: |
+          sudo ./awd-host.sh backup
+          sudo systemctl stop aiworkdeck-website aiworkdeck-cloud aiworkdeck-case aiworkdeck-app
+          for db in cloud case app; do sudo -u postgres dropdb aiworkdeck_$db; sudo -u postgres dropuser aiworkdeck_$db; done
+          sudo rm -rf /data/aiworkdeck-case /opt/aiworkdeck/website/app/data /opt/aiworkdeck/{cloud,app}/{data,home,var}
+          sudo bash -c './awd-host.sh restore /var/backups/aiworkdeck/2*'
+          sudo ./awd-host.sh try
+      - name: upgrade
+        run: sudo ./awd-host.sh upgrade v0.97.2-brand.5 && sudo ./awd-host.sh try
       - name: git status after the build
         if: always()
-        run: for d in /opt/aiworkdeck/src/build-v0.97.2-brand.4 /opt/aiworkdeck/website/app; do echo "== $d"; sudo git -c safe.directory='*' -C $d status --porcelain | head -20; [ -z "$(sudo git -c safe.directory='*' -C $d status --porcelain)" ]; done
+        run: for d in /opt/aiworkdeck/src/build-v0.97.2-brand.5 /opt/aiworkdeck/website/app; do echo "== $d"; sudo git -c safe.directory='*' -C $d status --porcelain | head -20; [ -z "$(sudo git -c safe.directory='*' -C $d status --porcelain)" ]; done
       - name: Nothing of the default brand left
         if: always()
         run: |
-          B=/opt/aiworkdeck/src/build-v0.97.2-brand.4
+          B=/opt/aiworkdeck/src/build-v0.97.2-brand.5
           for p in $B/office-addin/dist-deploy $B/office-addin/dist-wps $B/frontend/dist/build/client-portal $B/frontend/dist/build/h5 /opt/aiworkdeck/cloud/backend.jar /opt/aiworkdeck/website/app/.next/server /opt/aiworkdeck/website/app/.next/static /opt/aiworkdeck/website/app/public; do echo "== $p"; sudo /usr/local/bin/node ../../brand/tools/check-output.mjs --brand /etc/aiworkdeck/brand $p 2>&1 | tail -12 | cut -c1-220; done
       - name: Pictures
         if: always()
@@ -50,3 +66,17 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: '/tmp/shots/*.png', retention-days: 5 }
+      - name: rollback
+        run: sudo ./awd-host.sh rollback && sudo ./awd-host.sh try && sudo ./awd-host.sh check
+      - name: Go live refuses rehearsal data, then starts empty
+        run: |
+          sudo sed -i 's/^REHEARSAL=.*/REHEARSAL=0/' /etc/aiworkdeck/host.env
+          ! sudo ./awd-host.sh install
+          sudo ./awd-host.sh start-over --yes
+          sudo ./awd-host.sh install && sudo ./awd-host.sh seed && sudo ./awd-host.sh check
+      - name: Logs
+        if: failure()
+        run: |
+          for u in website cloud case app; do echo "=== $u"; sudo journalctl -u aiworkdeck-$u -n 60 -o cat --no-pager | cut -c1-300; done
+          sudo nginx -T 2>/dev/null | grep -nE 'listen|server_name|include' | head -40; sudo tail -n 20 /var/log/nginx/error.log; sudo ss -ltnp | grep -E ':(80|443) '; sudo systemctl status nginx --no-pager | tail -15
+          sudo sh -c 'tail -n 30 /var/log/aiworkdeck/*.log' || true
