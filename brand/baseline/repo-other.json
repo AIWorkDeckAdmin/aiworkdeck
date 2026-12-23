@@ -3,12 +3,6 @@
  "files": {
   "design/copy/brand-copy.json": 13,
   "design/tokens/awd-palette.json": 1,
-  "examples/checklist-helper/web/awd-plugin-sdk.js": 3,
-  "examples/hello-agent-tools/web/awd-plugin-sdk.js": 3,
-  "examples/hello-web-plugin/web/awd-plugin-sdk.js": 3,
-  "examples/plugin-service-demo/web/awd-plugin-sdk.js": 3,
-  "examples/zotero-bibtex-web-plugin/web/awd-plugin-sdk.js": 3,
-  "sdk/plugin-sdk/awd-plugin-sdk.js": 3,
   "tools/mcp-stdio-bridge/package.json": 9
  }
 }

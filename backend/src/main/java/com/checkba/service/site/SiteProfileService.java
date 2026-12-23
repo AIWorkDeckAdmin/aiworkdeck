@@ -10,7 +10,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.PropertySource;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -49,12 +53,15 @@ public class SiteProfileService {
     private final Path stateDir;
 
     /** {@code @Value} 拿到的**有效**账户基址：属性层已把站点解析结果算进去了。 */
-    private volatile String configuredBaseUrl;
+    private final String configuredBaseUrl;
 
     /** 站点被显式钉住（环境变量/命令行覆盖，或团队服务器模式）时为 true，此时不许切站。 */
-    private volatile boolean pinned;
+    private final boolean pinned;
 
     private volatile String currentSiteId;
+
+    /** 站点由配置写明（服务器的 AI_ACCOUNT_RESOLVED_SITE），不是按默认站点报的。 */
+    private final boolean siteStated;
 
     /** 随站点走的设置都在这里；切站时改写（{@link SiteEnvironmentPostProcessor#apply}）。null = 没有 Spring 环境。 */
     private ConfigurableEnvironment environment;
@@ -86,7 +93,9 @@ public class SiteProfileService {
         // 与 LicenseService / AccountService 共用同一条红线（https，回环 http 例外）
         this.configuredBaseUrl = AccountEndpoint.requireSecure(configuredBaseUrl);
         this.currentSiteId = resolveStartupSite(resolvedSite);
-        this.pinned = isPinnedAt(this.currentSiteId);
+        this.siteStated = resolvedSite != null && !resolvedSite.isBlank();
+        this.pinned = !localMode
+                || !this.configuredBaseUrl.equals(profileOf(this.currentSiteId).baseUrl());
         // 启动强不变式：站点表里配的每个 base-url 都要过协议校验，
         // 否则用户切过去才发现配错，此时本地授权已经被清掉了
         properties.getSites().forEach((id, site) -> {
@@ -110,10 +119,6 @@ public class SiteProfileService {
     }
 
     // ==================== 读 ====================
-
-    private boolean isPinnedAt(String siteId) {
-        return !localMode || !configuredBaseUrl.equals(profileOf(siteId).baseUrl());
-    }
 
     public String currentSite() {
         return currentSiteId;
@@ -180,13 +185,57 @@ public class SiteProfileService {
     }
 
     /**
-     * 随站点走的设置（插件市场、Skill 市场、封禁表、统计）此刻的值。切站会改写配置（{@link #persistSelection}），
+     * 随站点走的设置（插件市场、Skill 市场、封禁表、统计见 {@link #statisticsAddress}）此刻的值。切站会改写配置（{@link #persistSelection}），
      * 所以用的时候来问，不要在启动时存下来。运维在环境变量里直接写死的值照旧优先。
      *
      * @param startup 没有 Spring 环境时（单测、内嵌场景）用的值
      */
     public String address(String key, String startup) {
         return environment == null ? startup : environment.getProperty(key, "");
+    }
+
+    /**
+     * 匿名统计算在哪个站点名下：每条数据记的就是它。用户能切站的桌面端是当前站点；服务器是运维写明的站点，
+     * 没写明时由账户地址决定（只设了国际站账户地址的服务器，{@link #currentSite()} 仍报默认站点）。
+     */
+    public String statisticsSite() {
+        if (localMode || siteStated) return currentSiteId;
+        String site = BrandConfig.get().declaredSiteOf(configuredBaseUrl);
+        return site == null ? currentSiteId : site;
+    }
+
+    /**
+     * {@link #statisticsSite()} 的统计发往哪里。
+     * <ul>
+     *   <li>自建地址：原样使用。</li>
+     *   <li>某个站点的官方地址（写法不同也算，见 {@link BrandConfig#sameAddress}）：属于 statisticsSite 就原样使用；是另一个站点的就换成
+     *       statisticsSite 的，一个站点的数据不发给另一个。</li>
+     *   <li>例外：服务器的运维直接写了地址，以写的为准。桌面端写的官方地址仍跟着用户选的站点走。</li>
+     * </ul>
+     */
+    public String statisticsAddress(String startup) {
+        String configured = address("telemetry.ingest-url", startup);
+        if (configured == null || configured.isBlank() || !localMode && isSetByOperator("telemetry.ingest-url")) return configured;
+        String site = statisticsSite();
+        for (String other : properties.getSites().keySet()) {
+            if (!other.equals(site) && BrandConfig.sameAddress(configured, profileOf(other).telemetryIngestUrl())) {
+                return profileOf(site).telemetryIngestUrl();
+            }
+        }
+        return configured;
+    }
+
+    /** 来自环境变量、命令行、系统属性或安装目录里的配置文件，而不是程序自带的 application*.yml。 */
+    private boolean isSetByOperator(String key) {
+        if (environment == null) return false;
+        for (PropertySource<?> source : environment.getPropertySources()) {
+            if (ConfigurationPropertySources.isAttachedConfigurationPropertySource(source)) continue;
+            ConfigurationPropertySource values = ConfigurationPropertySource.from(source);
+            if (values != null && values.getConfigurationProperty(ConfigurationPropertyName.of(key)) != null) {
+                return !source.getName().contains("class path resource") && !source.getName().equals(SiteEnvironmentPostProcessor.PROPERTY_SOURCE_NAME);
+            }
+        }
+        return false;
     }
 
     /**
@@ -277,7 +326,7 @@ public class SiteProfileService {
                 orDefault(site.getDisplayName(), BrandConfig.get().name()),
                 base,
                 SiteAddresses.registry(siteId, base, site.getRegistryBaseUrl()),
-                orDefault(site.getTelemetryIngestUrl(), ""),
+                orDefault(site.getTelemetryIngestUrl(), orDefault(BrandConfig.get().host(siteId, "telemetry"), "")),
                 orDefault(site.getAccountPageUrl(), base),
                 site.getFeedbackIngestUrl() == null ? "" : site.getFeedbackIngestUrl().trim());
     }
@@ -303,18 +352,13 @@ public class SiteProfileService {
         }
         try {
             SiteStateFile.write(stateDir,
-                    new SiteStateFile.State(siteId, Instant.now().toString(), "user"));
+                    new SiteStateFile.State(siteId, Instant.now().toString(), "user",
+                            environment == null ? null : SiteEnvironmentPostProcessor.fixed(environment)));
         } catch (Exception e) {
             throw new IllegalStateException(LangText.of("站点选择写入失败，请检查磁盘权限", "Failed to save site selection; please check disk permissions"), e);
         }
-        if (environment != null) {
-            // The same steps as at the start, so an address that the operator fixed keeps winning
-            SiteEnvironmentPostProcessor.apply(environment);
-            configuredBaseUrl = AccountEndpoint.requireSecure(environment.getProperty("ai.account.base-url", configuredBaseUrl));
-        }
-        currentSiteId = environment == null ? siteId
-                : resolveStartupSite(environment.getProperty(SiteEnvironmentPostProcessor.RESOLVED_SITE_KEY, siteId));
-        if (environment != null) pinned = isPinnedAt(currentSiteId);
+        if (environment != null) SiteEnvironmentPostProcessor.switchTo(environment, siteId);
+        currentSiteId = siteId;
         log.info("站点已切换到: {}", siteId);
     }
 
