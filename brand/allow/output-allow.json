@@ -16,7 +16,8 @@
     { "path": "**/skills/legal-news-review/skill.yml", "value": "github\\.com/AI-WorkDeck/aiworkdeck/pull/1628", "reason": "Credit to the community member who asked for the skill. The author link in the same file is not covered." },
     { "path": "**/zetaoffice/cjk-*-NOTICE.txt", "value": "^AI WorkDeck$", "before": "Modification \\($", "reason": "The font licence asks who changed the font." },
     { "path": "**/zetaoffice/cjk-*-faces.ttc", "value": "^AI WorkDeck$", "before": "Noto (Sans|Serif) SC [0-9.]+ \\(SIL Open Font License 1\\.1\\) by $", "reason": "The font licence asks who changed the font: the description in the font's name table, and only that sentence." },
-    { "path": "**/classes/static/**", "value": "^\\[\\[[a-z.:]+\\]\\]$", "reason": "The backend fills in the tokens of these pages when it serves them (BrandPagesConfig)." }
+    { "path": "**/static/{feedback-console,tabular-share}/**", "value": "^\\[\\[[a-z.:]+\\]\\]$", "reason": "The backend fills in the tokens of these pages when it serves them (BrandPagesConfig)." },
+    { "path": "**/lawfirm-management/web/index.html", "value": "^\\[\\[brand\\]\\]$", "before": "<title>[^<]*$", "reason": "panel.js fills in the title when the panel opens. Only the title: a token in the text of the page would stay." }
   ],
   "unopened": []
 }
