@@ -11,8 +11,8 @@ HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ETC=/etc/aiworkdeck; OPT=/opt/aiworkdeck; SRC=$OPT/src; VAR=/var/lib/aiworkdeck; CASE_DATA=/data/aiworkdeck-case; LOGS=/var/log/aiworkdeck
 SITE=$OPT/website/app
 NODE_VERSION=22.23.2
-REPO_MAIN=${REPO_MAIN:-https://github.com/AI-WorkDeck/aiworkdeck.git}
-REPO_WEB=${REPO_WEB:-https://github.com/AI-WorkDeck/aiworkdeck-website.git}
+REPO_MAIN=${REPO_MAIN:-https://github.com/AIWorkDeckAdmin/aiworkdeck.git}
+REPO_WEB=${REPO_WEB:-https://github.com/AIWorkDeckAdmin/aiworkdeck-website.git}
 UPSTREAM_HOSTS="www.aiworkdeck.com aiworkdeck.com dl.aiworkdeck.com addin.aiworkdeck.com case.aiworkdeck.com www.workdeck.ai workdeck.ai addin.workdeck.ai case.workdeck.ai www.aiworkdeck.us aiworkdeck.us"
 
 say() { printf '\n== %s\n' "$*"; }
