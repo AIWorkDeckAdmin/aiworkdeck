@@ -2,7 +2,7 @@ name: blind brand server walk
 on:
   push:
     branches: [my-brand-chengchuan]
-    paths: [.github/workflows/blind-brand-server.yml]
+    paths: [.github/workflows/blind-brand-server.yml, .github/blind-shots.mjs]
 jobs:
   server:
     runs-on: ubuntu-24.04
@@ -83,6 +83,8 @@ jobs:
             echo "=== $d"; node brand/tools/check-output.mjs --brand /etc/aiworkdeck/brand $d 2>&1 | tail -40
           done
           git status --porcelain
+          echo "=== .source.json"; cat $B/frontend/dist/zetaoffice/lowa/.source.json
+          curl -sk --resolve case.chengchuan.example:443:127.0.0.1 https://case.chengchuan.example/client/ -o /dev/null -w 'case /client/ %{http_code}\n'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: brand-shots, path: /tmp/shots }
