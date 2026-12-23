@@ -1,0 +1,21 @@
+name: What a Windows build changes
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  status:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    strategy: { fail-fast: false, matrix: { crlf: ['true', 'false'] } }
+    steps:
+      - run: git config --global core.autocrlf ${{ matrix.crlf }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: |
+          export AWD_BRAND_DIR="$(node -p "require('path').resolve('brand/fixtures/acme')")"
+          s() { echo "== after $1"; git status --porcelain | head -20; }
+          s checkout; (cd frontend && npm ci --no-audit --no-fund >/dev/null 2>&1); s "npm ci frontend"
+          (cd frontend && npm run -s build:h5 >/dev/null 2>&1); s build:h5; (cd frontend && npm run build:plugins >/dev/null 2>&1); s build:plugins
+          (cd desktop && npm ci --no-audit --no-fund >/dev/null 2>&1); s "npm ci desktop"
+          git diff | head -60
