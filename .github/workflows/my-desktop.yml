@@ -1,0 +1,12 @@
+name: My desktop app
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: '0.98.0-qinghe.1', required: true }
+jobs:
+  desktop:
+    uses: ./.github/workflows/brand-desktop.yml
+    with:
+      brand_repo: AIWorkDeckAdmin/brand-qinghe   # 品牌文件夹不在仓库最上层时，再加一行 brand_path
+      version: ${{ inputs.version }}      # 上游版本-代号.序号
+    secrets: inherit
