@@ -1,0 +1,109 @@
+name: Own skills
+# The chapter on own skills in docs/rebranding.zh-CN.md, on a server set up as in docs/self-hosting.zh-CN.md
+on:
+  workflow_dispatch:
+    inputs: { from: { required: true } }
+permissions: { contents: read }
+env: { H: /root/aiworkdeck/deploy/self-host/awd-host.sh, FROM: "${{ inputs.from }}" }
+jobs:
+  skills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: AIWorkDeckAdmin/brand-qinghe, path: trial-brand }
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Server
+        run: |
+          sudo git clone -q --branch "$FROM" https://github.com/${{ github.repository }}.git /root/aiworkdeck
+          sudo $H init
+          sudo cp -r trial-brand /etc/aiworkdeck/brand
+          sudo openssl pkey -in /etc/aiworkdeck/registry.key -pubout -out /etc/aiworkdeck/brand/keys/registry.pub.pem
+          sudo sed -i "s#^LISTEN_IPS=.*#LISTEN_IPS=127.0.0.1#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#" /etc/aiworkdeck/host.env
+          sudo $H build && sudo $H install && sudo $H seed && sudo $H try
+          echo "127.0.0.1 www.qinghe-law.example addin.qinghe-law.example case.qinghe-law.example app.qinghe-law.example" | sudo tee -a /etc/hosts
+      - name: Skills
+        run: |
+          cat > /tmp/skill_test.py <<'PY'
+          import io,json,os,re,ssl,subprocess,sys,time,urllib.request,urllib.error,uuid,zipfile,glob
+          D='qinghe-law.example';APP=f'https://app.{D}';H=os.environ['H'];PACK=os.path.dirname(H)+'/skill-pack-example'
+          ctx=ssl.create_default_context(cafile='/etc/aiworkdeck/tls/ca.crt');bad=[];S={}
+          def call(m,u,b=None,h=None):
+              h=dict(h or {},**S)
+              if isinstance(b,dict): b=json.dumps(b).encode();h['Content-Type']='application/json'
+              try: r=urllib.request.urlopen(urllib.request.Request(APP+u,data=b,method=m,headers=h),timeout=90,context=ctx)
+              except urllib.error.HTTPError as e: r=e
+              t=r.read().decode('utf-8','replace')
+              try:return r.status,json.loads(t)
+              except ValueError:return r.status,t
+          def ok(n,c,d=''):
+              print(('ok    ' if c else 'FAIL  ')+n+('' if c else '\n      '+str(d)[:700]),flush=True)
+              if not c: bad.append(n)
+          def sh(*a): r=subprocess.run(a,capture_output=True,text=True);return r.returncode,(r.stdout+r.stderr)
+          def skills(): r=call('GET','/api/skills/list')[1];r=r if isinstance(r,list) else r.get('data') or r.get('skills') or r;return {x['id']:x for x in r} if isinstance(r,list) else r
+          def ask(text):
+              p=call('POST','/api/projects',{'name':'技能试用','projectType':'BLANK'})[1];c=call('POST','/api/agent/conversations',{'projectId':p.get('id')})[1].get('conversationId')
+              s=subprocess.Popen(['curl','-sN','--max-time','40','--cacert','/etc/aiworkdeck/tls/ca.crt','-H','X-Session-Id: '+S['X-Session-Id'],f'{APP}/api/agent/connect/{c}'],stdout=subprocess.PIPE);time.sleep(2)
+              r=call('POST','/api/agent/chat',{'projectId':p.get('id'),'conversationId':c,'message':text,'agentMode':'agent'});o=s.communicate()[0].decode('utf-8','replace');return ''.join(re.findall(r'[\u4e00-\u9fff：。]',o)),o,r
+          pw=re.search(r'app 管理员 admin 初始口令：(\S+)',sh(H,'admin')[1]).group(1)
+          r=call('POST','/api/auth/login',{'username':'admin','password':pw})[1];S['X-Session-Id']=(r.get('data') or {}).get('token') or r.get('token') or '';ok('admin signs in',bool(S['X-Session-Id']),r)
+          key=json.load(open('/var/lib/aiworkdeck/rehearsal/state.json'))['key'];r=call('POST','/api/account/connect',{'key':key});ok('account connected',r[0]==200,r)
+          s=skills();ok('preinstalled skill of the brand folder',isinstance(s,dict) and 'legal-weekly-report' in s,list(s)[:40]);print(json.dumps(s.get('legal-weekly-report'),ensure_ascii=False))
+          z=io.BytesIO();zf=zipfile.ZipFile(z,'w');base=PACK+'/skills/seal-request-check/'
+          for f in glob.glob(base+'**',recursive=True):
+              if os.path.isfile(f): zf.write(f,'seal-request-check/'+f[len(base):])
+          zf.close();b='x'+uuid.uuid4().hex
+          def up(over): return call('POST',f'/api/skills/import/skill-md/zip?overwrite={over}',(f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="s.zip"\r\nContent-Type: application/zip\r\n\r\n').encode()+z.getvalue()+f'\r\n--{b}--\r\n'.encode(),{'Content-Type':'multipart/form-data; boundary='+b})
+          r=up('false');ok('import SKILL.md as zip',r[0]==200 and r[1].get('code')==0,r);print(json.dumps(r[1],ensure_ascii=False)[:600])
+          r=up('false');ok('second import without overwrite is refused',r[1].get('code')!=0,r);print(r[1].get('message'));r=up('true');ok('import again with overwrite',r[1].get('code')==0,r)
+          t,o,r=ask('请做一次用印核对');ok('the trigger words use the imported skill','用印申请核对' in t,(t,o[-900:],r))
+          t,o,r=ask('帮我写本周周报');ok('the trigger words use the preinstalled skill','法务周报' in t,(t,o[-900:],r))
+          r=call('POST','/api/skills/seal-request-check/publish');print('publish from the app:',r[1].get('message') if isinstance(r[1],dict) else r)
+          r=call('POST','/api/skills/market/uninstall',{'id':'seal-request-check'});ok('uninstall the imported one',r[1].get('code')==0 and 'seal-request-check' not in skills(),r)
+          c,o=sh(H,'publish',PACK);ok('publish the pack',c==0,o);print(o)
+          c,o=sh(H,'publish',PACK);ok('the same version is refused',c!=0,o);print(o)
+          r=call('GET','/api/plugins/market/list')[1];p=[x for x in r.get('plugins',[]) if x['id']=='company-legal-pack'];ok('pack in the marketplace',bool(p),str(r)[:500]);print(json.dumps(p,ensure_ascii=False)[:900])
+          r=call('POST','/api/plugins/market/install',{'id':'company-legal-pack'});ok('install the pack (signature checked)',r[1].get('code')==0,r)
+          r=call('POST','/api/plugins/company-legal-pack/enable');ok('switch it on',r[1].get('code')==0,r)
+          s=skills();ok('both skills of the pack',all(s.get(i,{}).get('sourcePluginId')=='company-legal-pack' for i in('contract-approval-note','seal-request-check')),{i:s.get(i) for i in('contract-approval-note','seal-request-check')})
+          t,o,r=ask('请写审批说明');ok('the trigger words use the skill of the pack','合同审批说明' in t,(t,o[-900:],r));print(t[-120:])
+          r=call('GET','/api/plugins/contributed/templates')[1];ok('its template is offered','合同审批说明' in json.dumps(r,ensure_ascii=False),r)
+          sh('cp','-r',PACK,'/root/pack2');m=json.load(open('/root/pack2/manifest.json'));m['version']='1.0.1';json.dump(m,open('/root/pack2/manifest.json','w'),ensure_ascii=False)
+          f='/root/pack2/skills/contract-approval-note/SKILL.md';x=open(f).read();open(f,'w').write(x.replace('aiworkdeck-display-name: 合同审批说明','aiworkdeck-display-name: 合同审批说明第二版'))
+          c,o=sh(H,'publish','/root/pack2');ok('publish version 1.0.1',c==0,o);print(o)
+          r=call('POST','/api/plugins/market/install',{'id':'company-legal-pack'});ok('update the pack',r[1].get('code')==0,r)
+          v=[x for x in call('GET','/api/plugins/list')[1] if x['id']=='company-legal-pack'];print(json.dumps(v,ensure_ascii=False)[:500]);ok('version 1.0.1, still on',bool(v) and v[0].get('version')=='1.0.1' and v[0].get('enabled'),v)
+          t,o,r=ask('请写审批说明');ok('the new text is used','合同审批说明第二版' in t,(t,o[-900:]))
+          json.dump({'pw':pw,'sid':S['X-Session-Id']},open('/tmp/app.json','w'));os.chmod('/tmp/app.json',0o644)
+          print('FAILED: '+', '.join(bad) if bad else 'ALL OK');sys.exit(1 if bad else 0)
+          PY
+          sudo H=$H python3 -I /tmp/skill_test.py
+      - name: Pictures
+        if: always()
+        run: |
+          sudo apt-get install -y -q fonts-noto-cjk >/dev/null; mkdir -p /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --no-audit --no-fund playwright >/dev/null && npx playwright install --only-shell chromium >/dev/null
+          cat > s.mjs <<'J'
+          import { chromium } from 'playwright'
+          import fs from 'node:fs'
+          const { sid } = JSON.parse(fs.readFileSync('/tmp/app.json', 'utf8')), b = await chromium.launch(), c = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 860 }, locale: 'zh-CN' })
+          await c.addInitScript(s => { for (const k of ['sessionId', 'token']) localStorage.setItem(k, JSON.stringify({ type: 'string', data: s })) }, sid)
+          const p = await c.newPage(); p.setDefaultTimeout(8000); let n = 0
+          const shot = async t => { await p.waitForTimeout(2500); await p.screenshot({ path: `${++n}-${t}.png` }) }
+          const step = async (t, f) => { try { await f() } catch (e) { console.log(t, String(e).split('\\n')[0]) } await shot(t) }
+          await p.goto('https://app.qinghe-law.example/'); await p.waitForTimeout(8000); await shot('start')
+          await step('market', () => p.getByText('插件', { exact: true }).first().click())
+          await step('installed-skills', () => p.locator('.msb-tab', { hasText: '技能' }).first().click())
+          await step('import', () => p.locator('.msb-import-skill-btn').first().click())
+          await step('import-close', () => p.locator('.sm-foot-btns .sm-btn').first().click())
+          await step('market-plugins', () => p.locator('.msb-tabs').nth(1).locator('.msb-tab').nth(1).click())
+          await step('pack', () => p.getByText('公司法务技能包').last().click())
+          await b.close()
+          J
+          node s.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: '/tmp/shots/*.png', retention-days: 5 }
+      - name: Logs
+        if: failure()
+        run: |
+          sudo journalctl -u aiworkdeck-app -n 120 -o cat --no-pager | cut -c1-300; sudo sh -c 'tail -n 30 /var/log/aiworkdeck/*.log' || true
