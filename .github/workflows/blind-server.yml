@@ -1,0 +1,109 @@
+name: blind server walk
+on:
+  push:
+    branches: [my-brand-chengchuan]
+    paths: [.github/workflows/blind-server.yml]
+  workflow_dispatch:
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: sudo -H /usr/local/bin/term {0}
+    steps:
+      - name: "test harness: behave like a root terminal, note free disk (not in handbook)"
+        shell: bash
+        run: |
+          printf '%s\n' '#!/bin/bash' "trap 'echo \"### COMMAND FAILED (exit \$?): \$BASH_COMMAND\"' ERR" 'set -x' 'source "$1"' | sudo tee /usr/local/bin/term >/dev/null
+          sudo chmod 755 /usr/local/bin/term
+          nproc; free -g; df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: "1.1 download script (as written)"
+        run: |
+          apt-get update && apt-get install -y git
+          git clone https://github.com/AIWorkDeckAdmin/aiworkdeck.git /root/aiworkdeck
+          cd /root/aiworkdeck/deploy/self-host
+      - name: "1.1 GUESS: handbook gives no tag here; check out the release to install (brand.9)"
+        run: |
+          cd /root/aiworkdeck && git checkout -q v0.97.2-brand.9 && git log --oneline -1
+      - name: "1.2 init"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh init
+      - name: "(read the config file the handbook points to)"
+        run: cat /etc/aiworkdeck/host.env
+      - name: "1.3 build"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh build
+      - name: "1.4 install"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh install
+      - name: "1.5 seed"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh seed
+      - name: "1.6 check"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh check
+      - name: "1.7 try"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh try
+      - name: "1.8 open it yourself (hosts + CA on the same machine) and admin password"
+        if: always()
+        run: |
+          echo "127.0.0.1  www.example.test addin.example.test case.example.test app.example.test" >> /etc/hosts
+          cp /etc/aiworkdeck/tls/ca.crt /usr/local/share/ca-certificates/awd-rehearsal.crt && update-ca-certificates
+          curl -sS -o /dev/null -w 'account %{http_code}\n' https://www.example.test/zh/account
+          curl -sS -o /dev/null -w 'web %{http_code}\n' https://www.example.test/web/
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh sms-code
+          ./awd-host.sh admin
+      - name: "3 backup"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh backup
+          ls /var/backups/aiworkdeck
+      - name: "3 restore, check, try"
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh restore /var/backups/aiworkdeck/$(ls -t /var/backups/aiworkdeck | head -1)
+          ./awd-host.sh check
+          ./awd-host.sh try
+          ls -d /opt/aiworkdeck/*before* /data/*before* 2>/dev/null; df -h /
+      - name: "4 upgrade to brand.10 (as written)"
+        continue-on-error: true
+        run: |
+          cd /root/aiworkdeck && git pull
+          cd deploy/self-host
+          ./awd-host.sh upgrade v0.97.2-brand.10
+      - name: "4 after upgrade: what is running, check, try"
+        if: always()
+        run: |
+          cd /root/aiworkdeck && git log --oneline -1; git status | head -5
+          cd deploy/self-host
+          ./awd-host.sh check
+          ./awd-host.sh try
+      - name: "4 rollback, check, try"
+        if: always()
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          ./awd-host.sh rollback
+          ./awd-host.sh check
+          ./awd-host.sh try
+          git -C /root/aiworkdeck log --oneline -1
+      - name: "5/6 logs, restart, outgoing"
+        if: always()
+        run: |
+          cd /root/aiworkdeck/deploy/self-host
+          journalctl -u aiworkdeck-website -n 100 | tail -20
+          systemctl restart aiworkdeck-cloud
+          sleep 30
+          ./awd-host.sh check
+          timeout 400 ./awd-host.sh outgoing 60
+          df -h /
