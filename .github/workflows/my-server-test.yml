@@ -1,82 +1,95 @@
 name: Example brand, server
+# The commands of docs/self-hosting.zh-CN.md and docs/rebranding.zh-CN.md, from a fresh clone at a tag.
 on:
   workflow_dispatch:
-permissions:
-  contents: read
+    inputs: { from: { required: true }, to: { required: true } }
+permissions: { contents: read }
+env: { H: /root/aiworkdeck/deploy/self-host/awd-host.sh, FROM: "${{ inputs.from }}", TO: "${{ inputs.to }}" }
 jobs:
   server:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    permissions: { contents: read }
-    defaults: { run: { working-directory: deploy/self-host } }
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { repository: AIWorkDeckAdmin/brand-qinghe, path: trial-brand }
       - run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-      - run: |
-          sudo -E ./awd-host.sh init
+      - name: Not on a tag, then the handbook
+        run: |
+          sudo git clone -q https://github.com/${{ github.repository }}.git /root/aiworkdeck
+          sudo git -C /root/aiworkdeck checkout -q "$FROM~1"
+          if sudo $H init > out.txt 2>&1; then exit 1; fi; cat out.txt; grep -q 不在正式版标签上 out.txt
+          sudo rm -rf /root/aiworkdeck
+          sudo git clone --branch "$FROM" https://github.com/${{ github.repository }}.git /root/aiworkdeck
+          sudo $H init
+      - name: Brand
+        run: |
+          sudo cp -r trial-brand /etc/aiworkdeck/brand
           # a key pair of its own: the private half of the example brand never leaves the author's machine
-          sudo cp -r ../../trial-brand /etc/aiworkdeck/brand
           sudo openssl pkey -in /etc/aiworkdeck/registry.key -pubout -out /etc/aiworkdeck/brand/keys/registry.pub.pem
-          sudo chmod -R a+rX /etc/aiworkdeck/brand
-          sudo sed -i "s#^RELEASE=.*#RELEASE=v0.97.2-brand.9#; s#^LISTEN_IPS=.*#LISTEN_IPS=127.0.0.1#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#; s#^APP_HOST=.*#APP_HOST=app.qinghe-law.example#; s#^DOWNLOADS_READY=.*#DOWNLOADS_READY=1#" /etc/aiworkdeck/host.env
-      - run: sudo -E ./awd-host.sh build
-      - run: sudo -E ./awd-host.sh install
-      - run: sudo ./awd-host.sh seed && sudo ./awd-host.sh check
+          sudo sed -i "s#^LISTEN_IPS=.*#LISTEN_IPS=127.0.0.1#; s#^ENABLE_APP=.*#ENABLE_APP=1#; s#^BRAND_DIR=.*#BRAND_DIR=/etc/aiworkdeck/brand#" /etc/aiworkdeck/host.env
+      - run: sudo $H build
+      - run: sudo $H install
+      - run: sudo $H seed && sudo $H check
+      - name: check-brand
+        run: sudo $H check-brand
       - name: Use it, and list every outside address it contacts
         run: |
-          sudo ./awd-host.sh outgoing 90 > /tmp/outgoing.txt & 
-          sleep 3; sudo ./awd-host.sh try; wait
+          sudo $H outgoing 90 > /tmp/outgoing.txt &
+          sleep 3; sudo $H try; wait
           cat /tmp/outgoing.txt
-          ! grep -E 'aiworkdeck|workdeck\.ai' /tmp/outgoing.txt
-      - name: Lose everything, restore the backup
+          if grep -E 'aiworkdeck|workdeck\.ai' /tmp/outgoing.txt; then exit 1; fi
+      - name: Backup to a second place, lose everything, restore
         run: |
-          sudo ./awd-host.sh backup
+          sudo mkdir /mnt/second; sudo sed -i 's#^BACKUP_COPY_TO=.*#BACKUP_COPY_TO=/mnt/second#' /etc/aiworkdeck/host.env
+          sudo $H backup; sudo sh -c 'cd /mnt/second/2* && sha256sum -c --quiet SHA256SUMS && ls'
           sudo systemctl stop aiworkdeck-website aiworkdeck-cloud aiworkdeck-case aiworkdeck-app
           for db in cloud case app; do sudo -u postgres dropdb aiworkdeck_$db; sudo -u postgres dropuser aiworkdeck_$db; done
           sudo rm -rf /data/aiworkdeck-case /opt/aiworkdeck/website/app/data /opt/aiworkdeck/{cloud,app}/{data,home,var}
-          sudo bash -c './awd-host.sh restore /var/backups/aiworkdeck/2*'
-          sudo ./awd-host.sh try
+          sudo bash -c "$H restore /mnt/second/2*"
+          sudo $H try
       - name: upgrade
-        run: sudo ./awd-host.sh upgrade v0.97.2-brand.10 && sudo ./awd-host.sh try
+        run: sudo $H upgrade "$TO" && sudo $H try && [ "$(sudo git -C /root/aiworkdeck describe --tags --exact-match)" = "$TO" ]
       - name: git status after the build
         if: always()
-        run: for d in /opt/aiworkdeck/src/build-v0.97.2-brand.10 /opt/aiworkdeck/website/app; do echo "== $d"; sudo git -c safe.directory='*' -C $d status --porcelain | head -20; [ -z "$(sudo git -c safe.directory='*' -C $d status --porcelain)" ]; done
-      - name: Nothing of the default brand left
-        if: always()
-        run: |
-          B=/opt/aiworkdeck/src/build-v0.97.2-brand.10
-          for p in $B/office-addin/dist-deploy $B/office-addin/dist-wps $B/frontend/dist/build/client-portal $B/frontend/dist/build/h5 /opt/aiworkdeck/cloud/backend.jar /opt/aiworkdeck/website/app/.next/server /opt/aiworkdeck/website/app/.next/static /opt/aiworkdeck/website/app/public; do echo "== $p"; sudo /usr/local/bin/node ../../brand/tools/check-output.mjs --brand /etc/aiworkdeck/brand $p 2>&1 | tail -12 | cut -c1-220; done
-      - name: Pictures
+        run: for d in /opt/aiworkdeck/src/build-$TO /opt/aiworkdeck/website/app; do echo "== $d"; s=$(sudo git -c safe.directory='*' -C $d status --porcelain); echo "$s" | head -20; [ -z "$s" ]; done
+      - name: rollback
+        run: sudo $H rollback && sudo $H try && sudo $H check && [ "$(sudo git -C /root/aiworkdeck describe --tags --exact-match)" = "$FROM" ]
+      - name: Pictures of the first sign-in
         if: always()
         run: |
           sudo apt-get install -y -q fonts-noto-cjk >/dev/null; mkdir -p /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --no-audit --no-fund playwright >/dev/null && npx playwright install --only-shell chromium >/dev/null
           cat > s.mjs <<'J'
           import { chromium } from 'playwright'
-          const b = await chromium.launch({ args: ['--host-resolver-rules=MAP *.qinghe-law.example 127.0.0.1'] })
-          const c = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 860 }, locale: 'zh-CN' })
-          for (const [n, u, w] of [['home','https://www.qinghe-law.example/zh',2500],['account','https://www.qinghe-law.example/zh/account',2500],['terms','https://www.qinghe-law.example/zh/legal/terms',1500],['web','https://www.qinghe-law.example/web/',20000],['taskpane','https://addin.qinghe-law.example/office-addin/taskpane.html',3000],['portal','https://case.qinghe-law.example/client/',4000],['app','https://app.qinghe-law.example/',6000]]) {
-            const p = await c.newPage(); const ext = new Set(); p.on('request', r => { const h = new URL(r.url()).host; if (r.url().startsWith('http') && !h.endsWith('qinghe-law.example')) ext.add(h) })
-            await p.goto(u, { timeout: 40000 }).catch(e => console.log(n, String(e).slice(0, 120))); await p.waitForTimeout(w); await p.screenshot({ path: n + '.png' }); if (n === 'app') console.log('slogan', await p.locator('.bs-title').innerText().catch(() => 'none')); console.log(n, await p.title(), [...ext].join(' ')); await p.close()
-          }
+          import { execFileSync } from 'node:child_process'
+          const W = 'https://www.qinghe-law.example', b = await chromium.launch({ args: ['--host-resolver-rules=MAP *.qinghe-law.example 127.0.0.1'] })
+          const c = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 860 }, locale: 'zh-CN' }), p = await c.newPage()
+          p.setDefaultTimeout(30000)
+          const shot = n => p.screenshot({ path: n + '.png' })
+          try {
+            await p.goto(W + '/zh/account'); await p.getByRole('button', { name: '还没有密码？设置密码' }).click(); await shot('1-set-password')
+            const boxes = p.locator('form input:not([type=checkbox])')
+            await boxes.nth(0).fill('13800000002'); await p.getByRole('button', { name: '获取验证码' }).click(); await p.waitForTimeout(3000)
+            const code = execFileSync('sudo', [process.env.H, 'sms-code']).toString().match(/(\d{4,8})\s*$/)[1]
+            await boxes.nth(1).fill(code); await shot('2-code'); await p.getByRole('button', { name: '验证并继续' }).click()
+            await p.getByRole('button', { name: '保存密码' }).waitFor(); const pw = p.locator('input[type=password]'); await pw.nth(0).fill('Handbook-2026!'); await pw.nth(1).fill('Handbook-2026!'); await shot('3-password')
+            await p.getByRole('button', { name: '保存密码' }).click(); await p.waitForTimeout(6000); await shot('4-after'); console.log('after saving:', p.url())
+            await p.goto(W + '/web/'); await p.waitForTimeout(20000); await shot('5-web'); console.log('web:', await p.title())
+          } catch (e) { console.log(String(e)); await shot('error'); process.exitCode = 1 }
+          for (const [n, u] of [['client','https://case.qinghe-law.example/client/'],['app','https://app.qinghe-law.example/'],['home',W + '/zh']]) { await p.goto(u).catch(() => {}); await p.waitForTimeout(6000); await shot(n) }
           await b.close()
           J
           node s.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: '/tmp/shots/*.png', retention-days: 5 }
-      - name: rollback
-        run: sudo ./awd-host.sh rollback && sudo ./awd-host.sh try && sudo ./awd-host.sh check
-      - name: Go live refuses rehearsal data, then starts empty
+      - name: Go live refuses rehearsal data, then starts empty, then refuses to be emptied
         run: |
           sudo sed -i 's/^REHEARSAL=.*/REHEARSAL=0/' /etc/aiworkdeck/host.env
-          ! sudo ./awd-host.sh install
-          sudo ./awd-host.sh start-over --yes
-          sudo ./awd-host.sh install && sudo ./awd-host.sh seed && sudo ./awd-host.sh check
+          if sudo $H install; then exit 1; fi
+          sudo $H start-over --yes && sudo $H install && sudo $H seed && sudo $H check
+          if sudo $H start-over --yes; then exit 1; fi
       - name: Logs
         if: failure()
         run: |
           for u in website cloud case app; do echo "=== $u"; sudo journalctl -u aiworkdeck-$u -n 60 -o cat --no-pager | cut -c1-300; done
-          sudo nginx -T 2>/dev/null | grep -nE 'listen|server_name|include' | head -40; sudo tail -n 20 /var/log/nginx/error.log; sudo ss -ltnp | grep -E ':(80|443) '; sudo systemctl status nginx --no-pager | tail -15
-          sudo sh -c 'tail -n 30 /var/log/aiworkdeck/*.log' || true
+          sudo tail -n 20 /var/log/nginx/error.log; sudo sh -c 'tail -n 30 /var/log/aiworkdeck/*.log' || true
