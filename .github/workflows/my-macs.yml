@@ -1,9 +1,0 @@
-name: Which Macs start
-on: { workflow_dispatch: }
-permissions: { contents: read }
-jobs:
-  mac:
-    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15, macos-14, macos-26, xcode-27] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 3
-    steps: [{ run: "sw_vers; uname -m; xcodebuild -version | head -1" }]

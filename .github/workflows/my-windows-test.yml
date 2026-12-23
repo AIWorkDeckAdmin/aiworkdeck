@@ -1,0 +1,30 @@
+name: Install the Windows app
+on:
+  workflow_dispatch:
+    inputs: { run: { required: true } }
+permissions: { contents: read, actions: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: desktop-Windows, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}", path: d }
+      - run: |
+          $exe = Get-ChildItem d -Recurse -Filter *Setup*.exe | Where-Object Name -notmatch 'arm64' | Select-Object -First 1
+          $exe.FullName; Get-AuthenticodeSignature $exe.FullName | Format-List Status; $exe.VersionInfo | Format-List ProductName,CompanyName,FileDescription,LegalCopyright
+          Start-Process $exe.FullName -ArgumentList '/S' -Wait
+          $k = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { $_.DisplayName -match '青禾|Qinghe|WorkDeck' }
+          $k | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, DisplayIcon, UninstallString
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs","$env:USERPROFILE\Desktop","$env:PUBLIC\Desktop" -Recurse -Filter *.lnk | ForEach-Object FullName | Select-String '青禾|Qinghe|WorkDeck'
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Depth 3 -Filter '青禾案头.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          "app: $($app.FullName)"; if (-not $app) { exit 1 }
+          Start-Process $app.FullName
+          $ok = $false; foreach ($i in 1..60) { Start-Sleep 5; foreach ($p in 26555,26655,26755) { try { $r = Invoke-WebRequest "http://127.0.0.1:$p/api/site" -TimeoutSec 3 -SkipHttpErrorCheck; "port $p -> $($r.StatusCode)"; $ok = $true; break } catch {} }; if ($ok) { break } }
+          Start-Sleep 25; "answers: $ok"; Get-ChildItem $env:USERPROFILE -Force -Directory -Filter '.*' | ForEach-Object Name; Get-ChildItem $env:APPDATA,$env:LOCALAPPDATA -Directory | Where-Object Name -match 'qinghe|青禾|workdeck' | ForEach-Object FullName
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $m.Save("$pwd\screen.png")
+          if (-not $ok) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screen, path: screen.png }
