@@ -18,7 +18,11 @@
     { "path": "**/zetaoffice/cjk-*-NOTICE.txt", "value": "^AI WorkDeck$", "before": "Modification \\($", "reason": "The font licence asks who changed the font." },
     { "path": "**/zetaoffice/cjk-*-faces.ttc", "value": "^AI WorkDeck$", "before": "Noto (Sans|Serif) SC [0-9.]+ \\(SIL Open Font License 1\\.1\\) by $", "reason": "The font licence asks who changed the font: the description in the font's name table, and only that sentence." },
     { "path": "**/static/{feedback-console,tabular-share}/**", "value": "^\\[\\[[a-z.:]+\\]\\]$", "reason": "The backend fills in the tokens of these pages when it serves them (BrandPagesConfig)." },
-    { "path": "**/lawfirm-management/web/index.html", "value": "^\\[\\[brand\\]\\]$", "before": "<title>[^<]*$", "reason": "panel.js fills in the title when the panel opens. Only the title: a token in the text of the page would stay." }
+    { "path": "**/lawfirm-management/web/index.html", "value": "^\\[\\[brand\\]\\]$", "before": "<title>[^<]*$", "reason": "panel.js fills in the title when the panel opens. Only the title: a token in the text of the page would stay." },
+    { "path": "**/{lowa/.source.json,build-*.json}", "value": "^https?://(www|dl)\\.aiworkdeck\\.com/lowa-engine/[\\w./-]*$", "reason": "Record of the address the document editor engine was downloaded from during the build. The finished product does not call it. To use an engine from your own server, set LOWA_BASE_URL when you build." },
+    { "path": "**", "value": "^AI WorkDeck\\.?$", "before": "(Based on |Copyright 2026 北京公富信息技术有限公司 and )$", "reason": "Notice of the original project (upstreamNotice), word for word." },
+    { "path": "**", "value": "^北京公富信息技术有限公司$", "before": "Based on AI WorkDeck\\. Copyright 2026 $", "reason": "Notice of the original project (upstreamNotice), word for word." },
+    { "path": "**", "value": "^https://github\\.com/AI-WorkDeck/aiworkdeck$", "before": "Licensed under AGPL-3\\.0-or-later\\. Source: https://$", "reason": "Notice of the original project (upstreamNotice), word for word." }
   ],
   "unopened": []
 }
