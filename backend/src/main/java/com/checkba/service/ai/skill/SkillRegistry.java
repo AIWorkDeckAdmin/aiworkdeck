@@ -96,6 +96,25 @@ public class SkillRegistry {
 
     private volatile long disabledStateRefreshedAt = 0L;
 
+    /** What HarnessEvolutionService writes into the skills it makes from the corrections of a person. */
+    public static final String LEARNED_AUTHOR = "User Self-Evolved Harness";
+    private static final java.util.regex.Pattern LEARNED_ID = java.util.regex.Pattern.compile("user-evo-[0-9a-f]{8}");
+    private static final java.util.regex.Pattern LEARNED_HEADING =
+            java.util.regex.Pattern.compile("(?m)^## (核心自进化规范|Core Evolved Constraint)\\s*$");
+    private static final java.util.regex.Pattern LEARNED_LINE = java.util.regex.Pattern.compile(
+            "(?m)^- (必须遵循的修正约束：|严禁重蹈的反例做法：|User preference / prescription: |Anti-pattern to avoid: )");
+
+    /** Ids of learned skills the last scan left out, on a server. */
+    private final Set<String> hiddenIds = ConcurrentHashMap.newKeySet();
+
+    /** true only on the desktop, where one person uses the instance. */
+    private boolean localMode;
+
+    @Autowired
+    void decideMode(org.springframework.core.env.Environment environment) {
+        localMode = com.checkba.config.DesktopMode.isDesktop(environment);
+    }
+
     @Autowired
     public SkillRegistry(SkillProperties properties,
                          @Nullable SystemSettingService systemSettingService,
@@ -399,10 +418,11 @@ public class SkillRegistry {
     private void scan() {
         // 只反映"最近一次扫描"的状态：上一轮的加载失败如果这次已经修好，不该继续挂着。
         loadErrors.clear();
+        hiddenIds.clear();
         // 1. 可写目录（广场安装落点）。**先扫它**：id 去重是"先扫到优先"，
         //    这样广场装的同 id skill 能覆盖随发行版分发的那份——内置 skill 出了问题
         //    可以走广场热修，不必等下一个客户端版本。被盖住的会打日志。
-        scanSkillDir(new File(properties.getDir()), "writable");
+        scanSkillDir(new File(properties.getDir()), false);
         // 2. 随发行版分发的只读内置目录（打包态由 AI_SKILLS_BUILTIN_DIR 注入）。
         //    dev 态留空——那时内置 skill 就在上面那个相对目录里。
         String builtin = properties.getBuiltinDir();
@@ -411,12 +431,12 @@ public class SkillRegistry {
             // 两处配到同一个目录时别扫两遍（否则每个内置 skill 都要报一次重复告警）。
             // 必须比 canonical 路径：一边可能是相对路径、一边绝对路径，File.equals 只做字面比较。
             if (!sameDir(builtinDir, new File(properties.getDir()))) {
-                scanSkillDir(builtinDir, "builtin");
+                scanSkillDir(builtinDir, true);
             }
         }
         // 3. 插件携带的 skill 目录（manifest.skills，规范 v2.1）
         for (PluginService.PluginSkillDir psd : pluginService.getPluginSkillDirs()) {
-            register(psd.dir(), psd.pluginId());
+            register(psd.dir(), psd.pluginId(), false);
         }
     }
 
@@ -428,9 +448,9 @@ public class SkillRegistry {
         }
     }
 
-    private void scanSkillDir(File dir, String label) {
+    private void scanSkillDir(File dir, boolean preinstalled) {
         if (!dir.isDirectory()) {
-            log.info("Skills dir '{}' ({}) not found, skip", dir.getPath(), label);
+            log.info("Skills dir '{}' ({}) not found, skip", dir.getPath(), preinstalled ? "builtin" : "writable");
             return;
         }
         // Dot-folders are never skills: a staging folder left by an interrupted install (dev-board#2034) sorts first
@@ -439,12 +459,37 @@ public class SkillRegistry {
         if (skillDirs == null) return;
         java.util.Arrays.sort(skillDirs);
         for (File skillDir : skillDirs) {
-            register(skillDir, null);
+            register(skillDir, null, preinstalled);
         }
     }
 
     /** 注册一个 skill 目录；解析失败跳过不阻断 */
-    private void register(File skillDir, String sourcePluginId) {
+    /**
+     * New ones carry a mark. Older ones are known by the heading the app writes into the prompt together with a second sign,
+     * its fixed line or its author, also after a new id or folder name; or by the exact generated id and its author. An id, a
+     * folder, an author or a heading alone proves nothing, and what an administrator imported or created is not learned.
+     */
+    private static boolean isLearned(SkillDefinition skill) {
+        if (skill.isLearned()) return true;
+        if (skill.getImportedFormat() != null || skill.isAuthoredLocally()) return false;
+        boolean author = LEARNED_AUTHOR.equals(skill.getAuthor());
+        return looksGenerated(skill.getPromptTemplate(), author) || looksGenerated(skill.getPromptTemplateEn(), author)
+                || author && LEARNED_ID.matcher(skill.getId()).matches();
+    }
+
+    private static boolean looksGenerated(String prompt, boolean author) {
+        return prompt != null && LEARNED_HEADING.matcher(prompt).find() && (author || LEARNED_LINE.matcher(prompt).find());
+    }
+
+    /** Whether an id cannot be given to a new skill although {@link #getSkill} does not know it: its folder exists or is hidden. */
+    public boolean isTakenOnDisk(String id) {
+        if (getSkill(id).isPresent()) return false;
+        // Compared with the names in the folder, so an id never becomes part of a path; some disks ignore the case
+        String[] names = new File(properties.getDir()).list();
+        return hiddenIds.contains(id) || names != null && java.util.Arrays.stream(names).anyMatch(name -> name.equalsIgnoreCase(id));
+    }
+
+    private void register(File skillDir, String sourcePluginId, boolean preinstalled) {
         try {
             SkillDefinition skill = parseSkillDir(skillDir);
             if (skill == null) {
@@ -456,7 +501,17 @@ public class SkillRegistry {
                 log.info("Skill '{}' is not included in this edition, skip", skill.getId());
                 return;
             }
+            // A skill has no owner. One learned from a person holds their words, so an instance with more users ignores it.
+            if (!localMode && sourcePluginId == null && isLearned(skill)) {
+                hiddenIds.add(skill.getId());
+                log.warn("Skill '{}' in folder '{}' was learned from one person: not listed and not used on a server. The folder is unchanged",
+                        skill.getId(), skillDir.getName());
+                return;
+            }
             skill.setSourcePluginId(sourcePluginId);
+            // A SKILL.md delivered with the app (a brand may bring some) was not imported by the user: no Uninstall and
+            // no overwriting, only the activation mode, as for our own skills.
+            if (preinstalled) skill.setImportedFormat(null);
             SkillDefinition previous = skills.putIfAbsent(skill.getId(), skill);
             if (previous != null) {
                 log.warn("Duplicate skill id '{}', skip dir: {}", skill.getId(), skillDir);
@@ -567,6 +622,7 @@ public class SkillRegistry {
         if (authoredLocally != null) {
             skill.setAuthoredLocally(authoredLocally);
         }
+        skill.setLearned(Boolean.TRUE.equals(asBoolean(raw.get("learned"))));
         skill.setCreatedAt(asString(raw.get("created_at")));
         skill.setImportedFormat(asString(raw.get("imported_format")));
         skill.setProvenance(asString(raw.get("provenance")));

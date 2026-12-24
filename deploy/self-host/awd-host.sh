@@ -13,15 +13,15 @@ SITE=$OPT/website/app
 NODE_VERSION=22.23.2
 # 源码从这个仓库被克隆的地址下载：克隆的是自己的 fork，就用自己的 fork
 REPO_MAIN=${REPO_MAIN:-$(git -C "$HERE" remote get-url origin 2>/dev/null | grep '^https://' || echo https://github.com/AI-WorkDeck/aiworkdeck.git)}
-REPO_WEB=${REPO_WEB:-https://github.com/AIWorkDeckAdmin/aiworkdeck-website.git}
+REPO_WEB=${REPO_WEB:-https://github.com/AI-WorkDeck/aiworkdeck-website.git}
 UPSTREAM_HOSTS="www.aiworkdeck.com aiworkdeck.com dl.aiworkdeck.com addin.aiworkdeck.com case.aiworkdeck.com www.workdeck.ai workdeck.ai addin.workdeck.ai case.workdeck.ai www.aiworkdeck.us aiworkdeck.us"
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 # 这个脚本所在仓库签出的正式版标签；不在标签上就停下，说明怎么换过去
 checked_out_tag() {
-  local t; t=$(git -C "$HERE" tag --points-at HEAD 2>/dev/null | grep '^v[0-9]' | sort -V | tail -1 || true)
-  [ -n "$t" ] || die "这份代码不在正式版标签上。先运行（换成要装的版本）：git -C $(cd "$HERE/../.." && pwd) fetch --tags && git -C $(cd "$HERE/../.." && pwd) checkout v0.99.0"
+  local t; t=$(git -C "$HERE" tag --points-at HEAD 2>/dev/null | grep -E '^(v|preview-)[0-9]' | sort -V | tail -1 || true)
+  [ -n "$t" ] || die "这份代码不在正式版标签上。先运行（换成要装的版本）：git -C $(cd "$HERE/../.." && pwd) fetch --tags && git -C $(cd "$HERE/../.." && pwd) checkout v0.100.0"
   echo "$t"
 }
 usage() {
@@ -152,8 +152,9 @@ ensure_test_cert() {
 }
 
 # ------------------------------------------------------------------ build
-website_ref() { # 官网提交：auto = RELEASE 标签时刻之前的最后一次提交
+website_ref() { # 官网提交：auto = 官网仓里同名的标签；没有的话，RELEASE 标签时刻之前的最后一次提交
   if [ "$WEBSITE_REF" != auto ]; then echo "$WEBSITE_REF"; return; fi
+  web git rev-parse -q --verify "$RELEASE^{commit}" && return
   local at; at=$(sudo -u awdbuild -H git -C $SRC/aiworkdeck log -1 --format=%cI "$RELEASE")
   web git log -1 --before="$at" --format=%H origin/HEAD
 }
@@ -689,7 +690,7 @@ cmd_start_over() {
 
 # ------------------------------------------------------------------ upgrade / rollback
 cmd_upgrade() {
-  [ -n "${1:-}" ] || die "用法：upgrade <版本标签>，例如 upgrade v0.99.1"
+  [ -n "${1:-}" ] || die "用法：upgrade <版本标签>，例如 upgrade v0.100.1"
   if [ "$(checked_out_tag 2>/dev/null || true)" != "$1" ]; then # 先换到新版本，再用新版本的脚本继续
     git -C "$HERE" fetch -q --tags origin; git -C "$HERE" checkout -q "$1" || die "换不到 $1。看看是不是改过 $HERE 所在仓库里的文件"
     exec "$HERE/awd-host.sh" upgrade "$1"
